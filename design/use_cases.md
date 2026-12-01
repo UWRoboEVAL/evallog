@@ -159,19 +159,19 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 
 ### What Do They Want to Do with the Tool?
 *   **Primary Tasks:**
-    *   Replay recorded trials in their original order and see when each comparison reached a decision.
-    *   Replay the same trials in many random orders and measure how early a decision arrives and how often it matches the result from all the data.
+    *   **Replay recorded trials in their <mark>original order</mark>** and **see when each <mark>comparison</mark> reached a <mark>decision</mark>**.
+    *   **Replay the same trials in many random orders** and **measure how early a decision arrives and how often it matches the <mark>full-data result</mark>**.
 *   **Operational Workflows:**
-    *   *Precondition:* The study holds recorded trials (Use Case 2 or 4).
-    *   *Standard Operations:* The user selects a study and chooses the order: the original order, or a number of random orders with a fixed seed. The tool feeds the trials one at a time to the same decision logic as Use Case 3 and reports the stopping points.
-    *   *Edge/Exception Operations:* When a comparison never reaches a decision, the tool reports it as undecided together with the number of trials used.
+    *   *Precondition:* The study exists (Use Case 1) and holds recorded trials (Use Case 2 or 4).
+    *   *Standard Operations:* The user **selects a study and chooses the order**: the original order, or a number of random orders with a fixed seed. The tool **feeds the trials one at a time to the same decision logic as Use Case 3** and **reports the <mark>stopping points</mark>**.
+    *   *Edge/Exception Operations:* When a comparison never reaches a decision, the tool **reports it as undecided together with the number of trials used**.
 
 ### What Needs and Desires Do They Have for the Tool?
 *   **Functional Needs:**
-    *   The same decision rules as live use, so the replay shows what a live user would have seen.
-    *   The agreement of each early decision with the full-data result.
-    *   Small example data that runs on a student laptop without large downloads.
-*   **Desires / Experience Preferences:** A plot that shows the evidence building up trial by trial.
+    *   **<ins>The same decision rules as live use</ins>**, so the replay shows what a live user would have seen.
+    *   **<ins>The agreement of each early decision with the full-data result</ins>**.
+    *   **<ins>Small example data that runs on a student laptop without large downloads</ins>**.
+*   **Desires / Experience Preferences:** **A plot that shows the evidence building up trial by trial.**
 
 ### What is Their Skill Level?
 *   **Technical Proficiency:** High to Expert. They work in Python scripts and Jupyter notebooks.
@@ -182,6 +182,15 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 *   **Outputs:** For each comparison: the trial at which a decision was reached, the decision, and whether it matches the full-data decision. For random orders: the distribution of stopping points.
 *   **Transformation:** The tool sorts or shuffles the trials, runs the decision logic after each trial, and records the first trial at which each comparison is decided.
 
+### Assumptions and Open Questions
+*   <mark>Assumption:</mark> Replay reads the study's fixed settings in `study.yaml` and checks its fingerprint before running (shared with Use Case 1). Replaying the same records under different settings is a Future Version function.
+*   <mark>Assumption:</mark> Replay uses the interval sequence and stopping logic from Use Case 3 (`STA-8`), rather than implementing separate statistical rules.
+*   <mark>Assumption:</mark> Random-order replay shuffles complete <mark>pairs</mark> using the given seed (rather than breaking pairs apart), so every shuffle contains the same set of pairs in a different arrival order.
+*   <mark>Assumption:</mark> "Undecided" in replay covers comparisons that finish as <mark>inconclusive</mark> (reached `max_trials`), `keep going` (used all available pairs before `max_trials`), or `no data` (zero complete pairs).
+*   <mark>Assumption:</mark> Hypothetical trials saved for a comparison equal total available pairs minus its stopping point (0 when undecided or settled on the final pair).
+*   <mark>Uncertainty:</mark> Does "original order" sort trials by `timestamp`, or follow row order in `trials.csv`? (Batch-converted files like `data/libero_full_trials.csv` share one `timestamp` across rows, whereas RoboArena sessions have distinct completion timestamps.)
+*   <mark>Uncertainty:</mark> For agreement with the full-data result, is the full-data reference the sequential decision after all available pairs, or a fixed-sample test on all pairs?
+
 ## Use Case 6: Generate a Report
 
 ### Who is the User?
@@ -190,21 +199,21 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 
 ### What Do They Want to Do with the Tool?
 *   **Primary Tasks:**
-    *   See the conclusion, the trial count and the certainty of every comparison in one view.
-    *   See the rules the study used and the method behind each conclusion.
-    *   Take tables and plots into a paper, a review or a weekly meeting.
+    *   **See the conclusion, the trial count and the certainty of every <mark>comparison</mark> in one view.**
+    *   **See the rules the study used and the method behind each conclusion.**
+    *   **Take tables and plots into a paper, a review or a weekly meeting.**
 *   **Operational Workflows:**
-    *   *Precondition:* The study holds trials (Use Case 2 or 4).
-    *   *Standard Operations:* The study owner runs the report command. The tool writes an HTML report and a CSV summary. The reader opens the report in a browser.
-    *   *Edge/Exception Operations:* The report shows comparisons that are still undecided; it does not hide them.
+    *   *Precondition:* The study exists (Use Case 1) and holds trials (Use Case 2 or 4).
+    *   *Standard Operations:* The study owner **runs the report command**. The tool **writes an HTML report and a CSV summary**. The reader **opens the report in a browser**.
+    *   *Edge/Exception Operations:* The report **shows comparisons that are still undecided**; it does not hide them.
 
 ### What Needs and Desires Do They Have for the Tool?
 *   **Functional Needs:**
-    *   One row per comparison, with results per task and overall.
-    *   A one-sentence conclusion in plain words, with the error rate stated.
-    *   Charts and tables that do not rely on color alone and stay readable when enlarged.
-    *   A machine-readable summary (CSV) for existing dashboards.
-*   **Desires / Experience Preferences:** Failure counts by reason for each policy. A results table that goes into a paper without retyping. A description of the method that can be cited.
+    *   **<ins>One row per comparison, with results per task and overall</ins>**.
+    *   **<ins>A one-sentence conclusion in plain words, with the error rate stated</ins>**.
+    *   **<ins>Charts and tables that do not rely on color alone and stay readable when enlarged</ins>**.
+    *   **<ins>A machine-readable summary (CSV) for existing dashboards</ins>**.
+*   **Desires / Experience Preferences:** **Failure counts by reason for each policy.** **A results table that goes into a paper without retyping.** **A description of the method that can be cited.**
 
 ### What is Their Skill Level?
 *   **Technical Proficiency:** Low to Expert. Some readers do not read code and do not install software.
@@ -212,8 +221,18 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 
 ### Inputs and Outputs
 *   **Inputs:** The trial table, the study settings, and the decisions from Use Case 3.
-*   **Outputs:** An HTML report with a status table and an evidence plot, and a CSV summary.
+*   **Outputs:** An HTML report with a status table and an <mark>evidence plot</mark>, and a CSV summary.
 *   **Transformation:** The tool collects the decision, trial count and interval of each comparison, draws how each interval narrowed over the trials, and writes the report files.
+
+### Assumptions and Open Questions
+*   <mark>Assumption:</mark> Report generation does not modify `study.yaml` or `trials.csv`; it verifies the `study.yaml` fingerprint (shared with Use Case 1) and writes files only under the study's `reports/` folder (or a chosen output path).
+*   <mark>Assumption:</mark> Report uses the decisions, trial counts, and per-pair intervals from Use Case 3 (`STA-8`) without recomputing statistics differently.
+*   <mark>Assumption:</mark> The HTML report is a single self-contained file (with plots embedded inline) so any reader can open or share it in a browser without Python or internet access.
+*   <mark>Assumption:</mark> In the Dec 1 version, "overall" provides a descriptive per-policy summary (such as comparisons won, lost, or undecided and total trials), not a pooled statistical test across tasks (which is a Future Version feature).
+*   <mark>Assumption:</mark> All plots use a colorblind-safe palette (per `design/constitution.md`) combined with direct text labels, line styles, or markers so no meaning relies on color alone.
+*   <mark>Assumption:</mark> If the optional `failure_mode` column is empty across all trials, the report states that no failure reasons were recorded instead of failing.
+*   <mark>Uncertainty:</mark> When a study has many comparisons (such as 20 comparisons in LIBERO-10), how should the evidence plot keep labels legible (e.g., small multiples per task/comparison vs. summary selection)?
+*   <mark>Uncertainty:</mark> Should `evallog report` also support replay results from Use Case 5, or does replay output its own summary and plot?
 
 ## Future Version
 
@@ -259,6 +278,10 @@ The terms that are highlighted in the use cases are defined here.
 | Paired trials (pair) | One baseline trial and one policy trial on the same task with the same pair identifier. A decision uses only complete pairs. |
 | Maximum number of trials | The largest number of pairs that one comparison can use. It is the `max_trials` setting. The default is 100. |
 | Inconclusive | The decision of a comparison that used the maximum number of trials and reached no other decision. |
+| Original order | The chronological or recorded sequence in `trials.csv` used during single-order replay. |
+| Stopping point | The number of complete pairs at which a comparison first reaches a settled decision. |
+| Full-data result | The reference decision for a comparison computed after using all available pairs in the trial table. |
+| Evidence plot | A chart showing how a comparison's confidence interval narrows pair by pair relative to `0` and `±delta`, with any stopping point marked. |
 
 ## Stories and Use Cases
 

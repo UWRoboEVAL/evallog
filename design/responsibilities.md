@@ -29,3 +29,16 @@ Start your IDs with a short prefix, such as IMP for import.
 | STA-9 | Check coverage and type I error on simulated trials; compare with confseq fixtures | #10 | Kevin |
 | CLI-1 | Print the status table with STOP and a one-line reason | #10 | Kevin |
 | CLI-2 | Write a JSON result and set the exit code (0 / 3 / 4) | #10 | Kevin |
+| REP-1 | Order recorded pairs chronologically or generate N seeded random pair shuffles | #12 | Abhishek |
+| REP-2 | Replay each ordered sequence through `STA-8` to capture the stopping point, decision, and undecided comparisons | #12 | Abhishek |
+| REP-3 | Compare each replay decision against the full-data result and compute trials saved | #12 | Abhishek |
+| REP-4 | Aggregate stopping-point distributions and agreement rates across random replay orders | #12 | Abhishek |
+| REP-5 | Expose replay via CLI and Python API | #12 | Abhishek |
+| REP-6 | Provide a small offline example dataset runnable on a laptop | #12 | Abhishek |
+| REP-7 | Build the comparison summary table (decision, pairs used, interval, stopping point), keeping undecided and no-data rows visible | #13 | Abhishek |
+| REP-8 | Format plain-language one-sentence conclusions (with `alpha`) and a citable study-rules/method summary | #13 | Abhishek |
+| REP-9 | Aggregate failure-mode counts per policy from recorded trials, handling empty values cleanly | #13 | Abhishek |
+| REP-10 | Plot colorblind-safe evidence curves with direct labels, `0`/`±delta` thresholds, and stopping points | #12, #13 | Abhishek |
+| REP-11 | Write a self-contained HTML report readable when magnified | #13 | Abhishek |
+| REP-12 | Write a machine-readable CSV summary table for dashboards and papers | #13 | Abhishek |
+| REP-13 | Provide a CLI command and Python API for report generation and handle missing or tampered study inputs cleanly | #13 | Abhishek |

@@ -32,3 +32,6 @@ Homepage = "https://github.com/UWRoboEVAL/evallog"
 Issues = "https://github.com/UWRoboEVAL/evallog/issues"
 
 [tool.setuptools_scm]
+
+[tool.setuptools.package-data]
+evallog = ["sample_data/*"]

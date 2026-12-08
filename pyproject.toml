@@ -21,6 +21,7 @@ dependencies = [
     "pyyaml",
     "scipy",
     "matplotlib",
+    "click<9",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -30,6 +31,9 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/UWRoboEVAL/evallog"
 Issues = "https://github.com/UWRoboEVAL/evallog/issues"
+
+[project.scripts]
+evallog = "evallog.cli:main"
 
 [tool.setuptools_scm]
 

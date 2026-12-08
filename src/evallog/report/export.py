@@ -197,29 +197,32 @@ def _format_csv_float(value: float | None) -> str:
     return "" if value is None else f"{value:.6f}"
 
 
-def _write_text_atomic(path: Path, content: str) -> Path:
-    """Write ``content`` to ``path`` via a temporary file so failures leave no partial."""
+def _write_bytes_atomic(path: Path, payload: bytes) -> Path:
+    """Write ``payload`` to ``path`` via a temporary file so failures leave no partial."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="",
+            mode="wb",
             dir=target.parent,
             prefix=f".{target.stem}.",
             suffix=".tmp",
             delete=False,
         ) as handle:
             tmp_path = Path(handle.name)
-            handle.write(content)
+            handle.write(payload)
         os.replace(tmp_path, target)
     except BaseException:
         if tmp_path is not None and tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
     return target
+
+
+def _write_text_atomic(path: Path, content: str) -> Path:
+    """Write UTF-8 text atomically to ``path``."""
+    return _write_bytes_atomic(Path(path), content.encode("utf-8"))
 
 
 def render_csv_summary(data: ReportData) -> str:
@@ -534,17 +537,28 @@ def generate_report(
     html_filename: str = "report.html",
     csv_filename: str = "summary.csv",
     embedded_plot_html: str | None = None,
+    include_plot: bool = True,
     generated_at: datetime | None = None,
 ) -> ReportFiles:
     """Build report data and write both HTML and CSV outputs atomically."""
     data = build_report_data(
         config, statuses, trials, generated_at=generated_at
     )
+    plot_html = embedded_plot_html
+    if (
+        plot_html is None
+        and include_plot
+        and any(s.trajectory is not None and s.trajectory.steps for s in statuses)
+    ):
+        from evallog.report.plots import render_evidence_plot_html
+
+        plot_html = render_evidence_plot_html(config, statuses, fmt="svg")
+
     out_dir = Path(output_dir)
     html_path = write_html_report(
         data,
         out_dir / html_filename,
-        embedded_plot_html=embedded_plot_html,
+        embedded_plot_html=plot_html,
     )
     csv_path = write_csv_summary(data, out_dir / csv_filename)
     return ReportFiles(html_path=html_path, csv_path=csv_path, data=data)

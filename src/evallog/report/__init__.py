@@ -9,6 +9,14 @@ from evallog.report.export import (
     write_csv_summary,
     write_html_report,
 )
+from evallog.report.plots import (
+    build_evidence_figure,
+    render_evidence_plot_html,
+    render_evidence_plot_png,
+    render_evidence_plot_svg,
+    write_evidence_plot,
+    write_replay_evidence_plot,
+)
 from evallog.report.summary import (
     ComparisonRow,
     ComparisonStatus,
@@ -36,16 +44,22 @@ __all__ = [
     "PolicyOverview",
     "ReportData",
     "ReportFiles",
+    "build_evidence_figure",
     "build_method_summary",
     "build_report_data",
     "format_alpha_percent",
     "format_conclusion",
     "generate_report",
     "render_csv_summary",
+    "render_evidence_plot_html",
+    "render_evidence_plot_png",
+    "render_evidence_plot_svg",
     "render_html_report",
     "status_from_replay",
     "status_from_trajectory",
     "summarize_failure_modes",
     "write_csv_summary",
+    "write_evidence_plot",
     "write_html_report",
+    "write_replay_evidence_plot",
 ]

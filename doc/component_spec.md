@@ -206,7 +206,98 @@ Trial rules in `schema.py`:
 
 ## Report and dashboard
 
-*To be written by Abhishek.*
+**Purpose:** Replay recorded trials (in original chronological/file order or seeded random orders) through the sequential decision rules, and turn study results into a self-contained HTML report, colorblind-safe evidence plots, and a CSV summary. *(A live Streamlit dashboard is deferred beyond the current version.)*
+
+**Responsibilities**
+
+- Order recorded pairs chronologically (stable sort by `timestamp`, breaking ties by `trials.csv` file order) or generate `N` seeded random shuffles of complete pairs (REP-1).
+- Replay each ordered sequence through `STA-8` to capture the stopping point, decision, and undecided comparisons (REP-2).
+- Compare each replay decision against the full-data result and compute hypothetical trials saved (REP-3).
+- Aggregate stopping-point distributions and agreement rates across random replay orders (REP-4).
+- Expose replay via CLI (`evallog replay`) and Python API (REP-5), and provide a small offline example dataset runnable on a laptop (REP-6).
+- Build the comparison summary table (decision, pairs used, interval, stopping point), keeping undecided (`keep going`, `inconclusive`) and `no data` rows visible (REP-7).
+- Format plain-language one-sentence conclusions with `alpha` and a citable study-rules/method summary (REP-8).
+- Aggregate failure-mode counts per policy from recorded trials, handling empty values cleanly (REP-9).
+- Plot colorblind-safe evidence curves with direct labels, `0`/`±delta` thresholds, and stopping points (REP-10, shared by replay and report).
+- Write a self-contained HTML report readable when magnified (REP-11) and a machine-readable CSV summary table (REP-12).
+- Provide a CLI command (`evallog report`) and Python API for report generation and handle missing or tampered study inputs cleanly (REP-13).
+
+**Inputs**
+
+| Input | Kind and shape | Required |
+|---|---|---|
+| Study | A study folder loaded via Logger (`study.yaml` + `trials.csv` verified by `STU-7`) | Yes (except bundled sample demo) |
+| Sequential trajectories | Per-comparison interval history after each pair, stopping point, final decision, and pair/unpaired/duplicate counts (`STA-8`) | Yes (for report) |
+| Replay order & seed | `original` order, or `random` with integer `n_orders >= 1` and integer `seed` | For `replay` |
+| Output path | Folder or file prefix for report outputs (defaults to `<study>/reports/`) | No |
+
+What each input provides:
+
+- **Study & trials:** `baseline`, `policies`, `tasks`, `metric`, `alpha`, `delta`, `max_trials`, `correction`, plus trial rows (`timestamp`, `policy`, `task`, `pair_id`, `failure_mode`, metric values) in file order.
+- **Sequential trajectories (`STA-8`):** for each comparison (`policy` vs. `baseline` on `task`), the sequence of `(pair_index, lower, upper, decision)` after every complete pair, `stopping_point`, `final_decision`, and counts of complete, unpaired, and duplicate trials.
+
+**Outputs**
+
+| Case | Output | To |
+|---|---|---|
+| Single-order replay | Per-comparison stopping point, decision, agreement with full-data result, trials saved, and optional evidence plot; exit code 0 | User, Python caller |
+| Random-order replay (`N` shuffles) | Stopping-point distribution (min/median/max), undecided count, agreement rate, and trials-saved summary per comparison; exit code 0 | User, Python caller |
+| Report generated | Self-contained `.html` report (status table, conclusions, method summary, failure counts, embedded evidence plot) and `.csv` summary in `reports/`; exit code 0 | User, paper/dashboard |
+| Undecided or 0-trial study | Valid report/replay output showing `keep going`, `inconclusive`, or `no data` explicitly | User |
+| Refused: missing/tampered study, invalid replay args, or `correction: fdr` | Nothing written; plain-language message stating what failed; non-zero exit code | User |
+
+**Interfaces**
+
+| With | Report and dashboard sends | Report and dashboard gets back |
+|---|---|---|
+| User, through CLI (`click`) and Python API | Summaries, `.html` / `.csv` paths, plain-language errors, and exit code | Command options (`--study`, `--order`, `--n-orders`, `--seed`, `--out`) |
+| LIBERO rollouts and logger (`STU-7`, `STU-8`, `LOG-8`) | Study name or path | Verified `study.yaml` settings, comparison list, and trials in file order (or error if missing/tampered) |
+| Statistics engine (`STA-8`) | Ordered complete pairs (for replay) or full study trials + settings (for report) | Per-pair `(pair_index, lower, upper, decision)` sequence, `stopping_point`, `final_decision`, and pair/unpaired/duplicate counts |
+
+**Use-case evidence**
+
+- Issue #12 Replay Records: evaluate when a conclusion would have been reached in original order or across random orders, compare with full-data results, and run offline laptop demos (Avery, Taylor, Dr. Lee, David, Priya).
+- Issue #13 Generate a Report: present all comparisons including undecided ones, plain-language conclusions with `alpha`, colorblind-safe/magnifier-friendly charts and tables, failure counts, citable method notes, and CSV export (Morgan, Dr. Elena, Tom, Ivan, Quinn, Alex, Majilong, Leo).
+- `design/constitution.md` and `doc/project_description.md`: colorblind-safe plotting palette, Phase 1 static HTML report, and Replay protocol.
+
+**Failure or uncertainty behavior**
+
+- Undecided (`keep going`, `inconclusive`, or `no data`) comparisons: always display explicitly in replay summaries, HTML tables, and CSV exports; record 0 trials saved in replay.
+- `0` trials or `0` complete pairs: generate a valid report/replay output showing `"no data"` and skip random-order savings stats for that comparison.
+- Empty or missing `failure_mode` values: render `"None recorded"` instead of raising an error.
+- Missing, unreadable, or modified `study.yaml` (`STU-7` fingerprint mismatch): refuse before reading/writing outputs and return a non-zero exit code.
+- Invalid replay options (`n_orders < 1`, invalid `seed`) or `correction: fdr`: refuse before running and state the allowed values.
+- Missing `reports/` directory: create it automatically; if writing fails, leave no partial files and return a non-zero exit code.
+
+**Checks**
+
+At least one check for each responsibility, plus two for the interfaces.
+
+| ID | Given | Expect |
+|---|---|---|
+| REP-1 | Two batch-timestamped trials sharing one `timestamp` vs. RoboArena trials with distinct timestamps | LIBERO preserves `trials.csv` order; RoboArena sorts chronologically; two shuffles with `n=100, seed=42` match identically |
+| REP-2 | A recorded study replayed in original order through `STA-8` | Stopping pair, decision, and undecided comparisons match live `evallog status` (#10) |
+| REP-3 | A 50-pair comparison stopping at pair 18 with the same decision as pair 50, plus an undecided comparison | Agreement is `True` and `32` trials saved for the first; undecided and `0` trials saved for the second |
+| REP-4 | 100 seeded shuffles of `data/libero_full_trials.csv` | Summary reports min/median/max stopping points, undecided count, and agreement rate in `[0, 1]` |
+| REP-5 | Running `evallog replay` (CLI) and `Study(...).replay(...)` (Python API) with the same study and seed | Both return identical stopping points, decisions, and agreement stats; exit code 0 |
+| REP-6 | Replaying the bundled offline example dataset on a machine without network access | Completes in seconds with no extra downloads |
+| REP-7 | A study with 1 settled, 1 `keep going`, and 1 `no data` comparison | Summary table contains all 3 rows with exact pair counts, intervals, and stopping points |
+| REP-8 | A settled comparison at `alpha=0.05` (`metric=success`, `delta=0.10`, `max_trials=100`, `fwer`) | Plain-language one-sentence conclusion names policies, task, decision, and `5%` error rate, alongside the citable method summary |
+| REP-9 | Trials containing `"grasp_fail"`, `"timeout"`, and blank `failure_mode` values, plus a study with all blank `failure_mode` | Non-blank failure counts match per policy; all-blank study renders `"None recorded"` cleanly |
+| REP-10 | `STA-8` trajectories for a 0-pair comparison and a 20-comparison study | Plots use colorblind-safe palette plus direct text labels and distinct line styles/markers, draw `0` and `±delta`, and mark stopping points |
+| REP-11 | Generating an HTML report for a valid study | Single self-contained `.html` embeds status table, method note, and evidence plot with zero external asset links and remains legible when zoomed |
+| REP-12 | Generating a CSV summary for a valid study | `.csv` parses cleanly with `pandas`/`csv`, has one row per comparison, and matches the HTML table |
+| REP-13 | A valid study vs. a tampered or missing `study.yaml` | Valid study writes `.html` and `.csv` and exits 0; missing/tampered study writes nothing, states what failed, and exits non-zero |
+| Interface: Logger (`STU-7`/`STU-8`/`LOG-8`) | Logger rejects a modified `study.yaml` | `evallog replay` and `evallog report` write nothing and exit non-zero |
+| Interface: Statistics engine (`STA-8`) | `STA-8` returns per-pair intervals and `stopping_point=12` | Evidence plot marks pair `12` and CSV/HTML match `STA-8` decision and interval |
+
+**Open questions**
+
+- What exact return type/fields will Kevin's `STA-8` expose (e.g., sequence of `(pair_index, lower, upper, decision)`, `stopping_point`, `final_decision`, and `pairs_used` / `unpaired_count` / `duplicate_count`)?
+- What Python function/method signature will Hao's `Study` / `TrialStore` provide for loading verified settings and `Trial` records (`STU-8`, `LOG-8`)?
+- For `REP-3` full-data agreement, is the reference decision the final `STA-8` decision over all available pairs, or a fixed-sample test on all pairs?
+- For studies with 20+ comparisons (such as LIBERO-10), should the HTML report embed a small-multiples grid of evidence plots or one overview chart plus per-comparison panels?
+- Should refused `replay` and `report` commands use exit code `1` (program/file error) and `2` (usage/CLI argument error), matching Issue #10?
 
 ## Interactions: Import Existing Records
 
@@ -226,6 +317,21 @@ How the components work together for Issue #11 Import Existing Records:
 3. The logger checks the fingerprint, checks the entry with `schema.py`, and checks it against the study.
 4. TrialStore fills in `trial_id`, `study_id` and the timestamp, and appends the row to `trials.csv`.
 5. The logger prints the trial ID and any warnings. The user can then run `evallog status`.
+
+## Interactions: Replay Records
+
+1. The user runs `evallog replay` (or calls the Python replay API) with a study and either `original` order or `random` with `n_orders` and `seed`.
+2. Report and dashboard asks Logger (`STU-7`, `STU-8`, `LOG-8`) for the verified study settings, comparison list, and recorded trials. If `study.yaml` is missing or tampered, it prints the reason and stops.
+3. For each comparison, Replay orders the complete pairs chronologically (`timestamp` with file-order tie-breaking) or generates `N` seeded pair shuffles (`REP-1`), and sends each ordered sequence to the Statistics engine (`STA-8`).
+4. Replay compares each sequence's decision and stopping point against the full-data result, computes hypothetical trials saved, and aggregates random-order distributions (`REP-2`–`REP-4`).
+5. Replay prints or returns the summary and optionally draws the shared evidence plot (`REP-10`).
+
+## Interactions: Generate a Report
+
+1. The study owner runs `evallog report` (or calls the Python report API) for a study.
+2. Report and dashboard loads the verified settings and trials from Logger (`STU-7`, `STU-8`, `LOG-8`) and obtains per-comparison decisions, intervals, and stopping points from the Statistics engine (`STA-8`).
+3. Report builds the comparison summary table (keeping `keep going`, `inconclusive`, and `no data` visible), formats plain-language conclusions and the citable method summary, and counts `failure_mode` values per policy (`REP-7`–`REP-9`).
+4. Report draws the colorblind-safe evidence plot (`REP-10`), writes the self-contained HTML report and CSV summary into `reports/` (`REP-11`, `REP-12`), and prints the output paths (`REP-13`).
 
 ## Preliminary plan
 

@@ -221,4 +221,4 @@ __marimo__/
 
 # Antigravity local session docs and skills
 doc/gemini/
-.gemini/
+.agents/

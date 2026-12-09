@@ -8,6 +8,7 @@ dependencies:
   - pyyaml
   - scipy
   - matplotlib
+  - click<9
   - pytest
   - ruff
   - pip

@@ -6,10 +6,12 @@ and statistical estimation (STA-8).
 
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from numbers import Real
 
 from evallog.replay import (
     DECISION_BASELINE_BETTER,
@@ -155,8 +157,35 @@ class ReportData:
 
 
 def format_alpha_percent(alpha: float) -> str:
-    """Format an alpha level such as ``0.05`` as ``'5%'``."""
-    return f"{alpha * 100:g}%"
+    """Format an alpha level such as ``0.05`` as ``'5%'``.
+
+    Rejects non-real inputs (including ``bool``) with ``TypeError``, and rejects
+    values outside ``(0, 1)``, non-finite floats, or values that trigger
+    scientific notation or precision loss under ``:g`` formatting with
+    ``ValueError``.
+    """
+    if isinstance(alpha, bool) or not isinstance(alpha, Real):
+        raise TypeError(f"alpha must be a real number, not {type(alpha).__name__}.")
+
+    if not (0 < alpha < 1):
+        raise ValueError(
+            f"alpha must be finite and satisfy 0 < alpha < 1, not {alpha!r}."
+        )
+
+    value = float(alpha)
+    formatted = f"{value * 100:g}"
+    parsed = float(formatted)
+    if (
+        not math.isfinite(value)
+        or "e" in formatted.lower()
+        or not (0.0 < parsed < 100.0)
+        or not math.isclose(parsed / 100.0, value, rel_tol=1e-12, abs_tol=0.0)
+    ):
+        raise ValueError(
+            f"alpha={alpha!r} cannot be formatted accurately without scientific "
+            "notation using ':g'."
+        )
+    return f"{formatted}%"
 
 
 def _format_interval_text(lower: float | None, upper: float | None) -> str:

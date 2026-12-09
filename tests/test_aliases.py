@@ -1,5 +1,6 @@
 from evallog.io.aliases import read_aliases
 
+
 def test_read_aliases_conflict(tmp_path):
     """
     author: HangSensei

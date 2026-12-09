@@ -1,0 +1,23 @@
+# Unique name of this evaluation study.
+study_id: libero-sample
+# Baseline policy that all other policies are compared against.
+baseline: pi05_base
+# Candidate policies to compare against the baseline.
+policies:
+  - pi05_nas50
+  - pi05_noise015
+# Tasks included in this study (3 tasks from LIBERO-10).
+tasks:
+  - libero_10_0
+  - libero_10_3
+  - libero_10_4
+# Outcome metric compared across paired trials: success (0/1) or progress (0 to 1).
+metric: success
+# Maximum false-conclusion rate allowed across all comparisons together (0 < alpha <= 0.20).
+alpha: 0.05
+# Smallest difference in metric that is practically meaningful (0 < delta < 1).
+delta: 0.10
+# Maximum number of complete pairs evaluated per comparison before stopping as inconclusive.
+max_trials: 100
+# Multiple-comparison error control method: fwer (Bonferroni) or fdr.
+correction: fwer

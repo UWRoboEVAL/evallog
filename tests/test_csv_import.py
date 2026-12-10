@@ -58,7 +58,8 @@ def test_import_csv_raise(tmp_path):
         import_csv(path, metric="accuracy")
 
 
-def test_import_csv_total(tmp_path):
+@pytest.mark.parametrize("n_rows", [1, 3, 5])
+def test_import_csv_total(tmp_path, n_rows):
     """
     author: HangSensei
     reviewer: Haollll
@@ -68,33 +69,19 @@ def test_import_csv_total(tmp_path):
     expected: each time, valid + rejected rows = the row count
     tasks stay in file order
     """
-    path = tmp_path / "one_row.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,task_a,1\n")
+    all_rows = ["sim,pi05_base,task_a,1",
+                "sim,pi05_base,task_b,0",
+                "sim,pi05_base,task_c,1",
+                "sim,pi05_base,task_d,0",
+                "sim,pi05_base,task_e,1"]
+    all_tasks = ["task_a", "task_b", "task_c", "task_d", "task_e"]
+    rows = all_rows[:n_rows]
+    path = tmp_path / "tmp_trials.csv"
+    path.write_text("source,policy,task,success\n" + "\n".join(rows) + "\n")
     result = import_csv(path)
-    assert len(result.valid) + len(result.rejected) == 1
-    assert list(result.valid["task"]) == ["task_a"]
+    assert len(result.valid) + len(result.rejected) == n_rows
+    assert list(result.valid["task"]) == all_tasks[:n_rows]
 
-    path = tmp_path / "three_rows.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,task_a,1\n"
-                    "sim,pi05_base,task_b,0\n"
-                    "sim,pi05_base,task_c,1\n")
-    result = import_csv(path)
-    assert len(result.valid) + len(result.rejected) == 3
-    assert list(result.valid["task"]) == ["task_a", "task_b", "task_c"]
-
-    path = tmp_path / "five_rows.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,task_a,1\n"
-                    "sim,pi05_base,task_b,0\n"
-                    "sim,pi05_base,task_c,1\n"
-                    "sim,pi05_base,task_d,0\n"
-                    "sim,pi05_base,task_e,1\n")
-    result = import_csv(path)
-    assert len(result.valid) + len(result.rejected) == 5
-    assert list(result.valid["task"]) == ["task_a", "task_b", "task_c",
-                                          "task_d", "task_e"]
 
 def test_import_csv_reject(tmp_path):
     """

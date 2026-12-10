@@ -9,7 +9,8 @@ def test_read_aliases_conflict(tmp_path):
     reviewer: Haollll
     category: edge test
 
-    read alias file where one alias has two different names, check error raise
+    input: alias file, pi0.5 has 2 different names
+    expected: ValueError saying the alias has two namess
     """
     path = tmp_path / "tmp_aliases.csv"
     path.write_text("alias,name\n"
@@ -25,7 +26,8 @@ def test_read_aliases_repeat(tmp_path):
     reviewer: Haollll
     category: one-shot test
 
-    read alias file the one alias is written twice with same name, check one entry
+    input: alias file with line pi0.5,pi05_base twice
+    expected: one entry, {"pi0.5": "pi05_base"}
     """
     path = tmp_path / "tmp_aliases.csv"
     path.write_text("alias,name\n"

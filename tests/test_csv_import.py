@@ -10,7 +10,8 @@ def test_import_csv_run(tmp_path):
     reviewer: Haollll
     category: smoke test
 
-    import CSV without error
+    input: csv with 1 correct row
+    expected: no error
     """
     path = tmp_path / "tmp_trials.csv"
     # write example data to csv
@@ -25,7 +26,9 @@ def test_import_csv_read(tmp_path):
     reviewer: Haollll
     category: one-shot test
 
-    import csv  with correct format trials, check count, order, policy alias
+    input: 2 correct rows, 1 use alias pi0.5
+    expected: 2 valid and 0 rejected rows, both policies be
+    pi05_base, task and success values in file order
     """
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,task,success\n"
@@ -45,7 +48,8 @@ def test_import_csv_raise(tmp_path):
     reviewer: Haollll
     category: edge test
 
-    import csv with unknown metric and check error raise
+    input: 1 correct row, with metric="accuracy"
+    expected: ValueError saying the metric must be success or progress
     """
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,task,success\n"
@@ -60,7 +64,9 @@ def test_import_csv_total(tmp_path):
     reviewer: Haollll
     category: pattern test
 
-    for files of 1, 3 and 5 rows, every row comes back once, in file order
+    input: csv file with 1, 3 and 5 rows
+    expected: each time, valid + rejected rows = the row count
+    tasks stay in file order
     """
     path = tmp_path / "one_row.csv"
     path.write_text("source,policy,task,success\n"
@@ -96,7 +102,9 @@ def test_import_csv_reject(tmp_path):
     reviewer: Haollll
     category: one-shot test
 
-    import csv with one wrong success value, check if row rejected with reason
+    input: 3 rows, middle has success "yes".
+    expected: row is rejected with "success must be 0 or 1"
+    other two rows in file order
     """
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,task,success\n"
@@ -116,7 +124,8 @@ def test_import_csv_missing(tmp_path):
     reviewer: Haollll
     category: edge test
 
-    import csv without the task column and check error raise
+    input: csv without task column
+    expected: ValueError name the missing column, task
     """
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,success\n"

@@ -1,6 +1,8 @@
 from evallog.io.csv_import import import_csv
 from evallog.schema import check_row
 
+import pytest
+
 
 def test_import_csv_run(tmp_path):
     """
@@ -13,7 +15,7 @@ def test_import_csv_run(tmp_path):
     path = tmp_path / "tmp_trials.csv"
     # write example data to csv
     path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,libro_10_0,1\n")
+                    "sim,pi05_base,libero_10_0,1\n")
     import_csv(path)
 
 
@@ -34,6 +36,7 @@ def test_import_csv_read(tmp_path):
     assert len(result.rejected) == 0
     assert list(result.valid["policy"]) == ["pi05_base", "pi05_base"]
     assert list(result.valid["task"]) == ["libero_10_0", "roboarena_pick_cup"]
+    assert list(result.valid["success"]) == ["1", "0"]
 
 
 def test_import_csv_raise(tmp_path):
@@ -47,12 +50,14 @@ def test_import_csv_raise(tmp_path):
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,task,success\n"
                     "sim,pi05_base,libero_10_0,1\n")
-    try:
+    # try:
+    #     import_csv(path, metric="accuracy")
+    # except ValueError as error:
+    #     assert "success or progress" in str(error)
+    # else:
+    #     raise AssertionError("import_csv did not raise an error")
+    with pytest.raises(ValueError, match="success or progress"):
         import_csv(path, metric="accuracy")
-    except ValueError as error:
-        assert "success or progress" in str(error)
-    else:
-        raise AssertionError("import_csv did not raise an error")
 
 
 def test_import_csv_total(tmp_path):
@@ -122,9 +127,11 @@ def test_import_csv_missing(tmp_path):
     path = tmp_path / "tmp_trials.csv"
     path.write_text("source,policy,success\n"
                     "sim,pi05_base,1\n")
-    try:
+    # try:
+    #     import_csv(path)
+    # except ValueError as error:
+    #     assert "The file is missing: task" in str(error)
+    # else:
+    #     raise AssertionError("import_csv did not raise an error")
+    with pytest.raises(ValueError, match="The file is missing: task"):
         import_csv(path)
-    except ValueError as error:
-        assert "The file is missing: task" in str(error)
-    else:
-        raise AssertionError("import_csv did not raise an error")

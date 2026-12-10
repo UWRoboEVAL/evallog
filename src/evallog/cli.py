@@ -1,100 +1,37 @@
 """Command-line interface for evallog replay and report generation.
 
 Implements REP-5 and REP-13 using Click (< 9), keeping business logic cleanly
-separated in ``evallog.replay`` and ``evallog.report``.
+separated in ``evallog.study``, ``evallog.replay`` and ``evallog.report``.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import importlib
 import json
 from pathlib import Path
 from typing import Any
 
 import click
-import yaml
 
 from evallog.replay import (
     RandomReplayResult,
     SequenceEvaluator,
     SingleReplayResult,
-    StudyConfig,
     StudyReplaySummary,
     load_sample_study,
-    load_study_config,
-    load_trials_from_csv,
     replay_study,
 )
 from evallog.report import ReportFiles, generate_report, status_from_replay
 from evallog.report.plots import write_replay_evidence_plot
 from evallog.schema import Trial
-
-_FINGERPRINT_CANDIDATES: tuple[str, ...] = (
-    "study.yaml.sha256",
-    ".study.yaml.sha256",
-    ".fingerprint",
-)
-
-
-class StudyCLIError(Exception):
-    """Domain or file error mapped to CLI exit code 1."""
-
-
-def verify_study_fingerprint(study_dir: Path) -> None:
-    """Verify ``study.yaml`` against any stored fingerprint file in ``study_dir``."""
-    settings_path = study_dir / "study.yaml"
-    if not settings_path.is_file():
-        raise StudyCLIError(f"Missing study.yaml in {study_dir}.")
-
-    actual_hash = hashlib.sha256(settings_path.read_bytes()).hexdigest()
-    for name in _FINGERPRINT_CANDIDATES:
-        fp_path = study_dir / name
-        if not fp_path.is_file():
-            continue
-        raw = fp_path.read_text(encoding="utf-8").strip()
-        expected_hash = raw.split()[0].lower() if raw else ""
-        if not expected_hash or expected_hash != actual_hash:
-            raise StudyCLIError(
-                f"study.yaml in {study_dir} changed after creation "
-                "(fingerprint mismatch). Create a new study instead."
-            )
-        return
-
-
-def load_verified_study(study_dir: str | Path) -> tuple[StudyConfig, list[Trial], Path]:
-    """Load and validate ``study.yaml`` and ``trials.csv`` from ``study_dir``."""
-    root = Path(study_dir)
-    if not root.is_dir():
-        raise StudyCLIError(f"Study folder does not exist: {root}")
-
-    verify_study_fingerprint(root)
-    try:
-        config = load_study_config(root / "study.yaml")
-    except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
-        raise StudyCLIError(f"Invalid study.yaml in {root}: {exc}") from exc
-
-    if config.correction == "fdr":
-        raise StudyCLIError(
-            "Correction method 'fdr' is not supported yet; use 'fwer'."
-        )
-
-    trials_path = root / "trials.csv"
-    if not trials_path.is_file():
-        raise StudyCLIError(f"Missing trials.csv in {root}.")
-    try:
-        trials = load_trials_from_csv(trials_path)
-    except (OSError, ValueError, TypeError) as exc:
-        raise StudyCLIError(f"Invalid trials.csv in {root}: {exc}") from exc
-
-    return config, trials, root
+from evallog.study import StudyConfig, StudyError, load_verified_study
 
 
 def resolve_evaluator(
     explicit: SequenceEvaluator | None = None,
 ) -> SequenceEvaluator:
-    """Resolve the STA-8 sequential evaluator or raise ``StudyCLIError``."""
+    """Resolve the STA-8 sequential evaluator or raise ``StudyError``."""
     if explicit is not None:
         return explicit
 
@@ -109,7 +46,7 @@ def resolve_evaluator(
             if callable(candidate):
                 return candidate
 
-    raise StudyCLIError(
+    raise StudyError(
         "Statistics engine (evallog.stats / STA-8) is not installed yet. "
         "Pass an evaluator via the Python API or wait for the stats module."
     )
@@ -181,7 +118,7 @@ def _load_cli_inputs(
     if sample:
         config, trials = load_sample_study()
         if config.correction == "fdr":
-            raise StudyCLIError(
+            raise StudyError(
                 "Correction method 'fdr' is not supported yet; use 'fwer'."
             )
         return config, trials, Path(".")
@@ -355,7 +292,7 @@ def replay_command(
             plot_path=plot_path,
             evaluate=_evaluator_from_ctx(ctx),
         )
-    except (StudyCLIError, ValueError, TypeError, OSError) as exc:
+    except (StudyError, ValueError, TypeError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
         return
@@ -409,7 +346,7 @@ def report_command(
             include_plot=not no_plot,
             evaluate=_evaluator_from_ctx(ctx),
         )
-    except (StudyCLIError, ValueError, TypeError, OSError) as exc:
+    except (StudyError, ValueError, TypeError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
         return

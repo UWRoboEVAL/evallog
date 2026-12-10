@@ -7,20 +7,24 @@ the Statistics engine's STA-8 contract.
 
 from __future__ import annotations
 
-import csv
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
-from pathlib import Path
 from statistics import fmean, median
 from typing import Literal, Protocol
 
 import numpy as np
-import yaml
 
-from evallog.schema import Trial, parse_trial
+from evallog.schema import Trial
+from evallog.store import load_trials_from_csv
+from evallog.study import (
+    METRICS,
+    StudyConfig,  # also keeps replay.StudyConfig importable
+    _is_plain_int,
+    load_study_config,
+)
 
 DECISION_NEW_BETTER = "new policy is better"
 DECISION_BASELINE_BETTER = "baseline is better"
@@ -45,27 +49,10 @@ UNDECIDED_DECISIONS: frozenset[str] = frozenset(
 )
 VALID_DECISIONS: frozenset[str] = CONCLUSIVE_DECISIONS | UNDECIDED_DECISIONS
 
-METRICS: tuple[str, ...] = ("success", "progress")
-CORRECTIONS: tuple[str, ...] = ("fwer", "fdr")
 ORDERS: tuple[str, ...] = ("original", "random")
 
 _SAMPLE_PACKAGE = "evallog"
 _SAMPLE_SUBDIR = "sample_data"
-
-
-def _is_plain_int(value: object) -> bool:
-    """Return True for integers, excluding bool."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _validate_non_empty_unique(items: Sequence[str], label: str) -> tuple[str, ...]:
-    """Validate a non-empty sequence of distinct non-blank names."""
-    cleaned = tuple(item.strip() for item in items)
-    if not cleaned or any(not item for item in cleaned):
-        raise ValueError(f"{label} must contain one or more non-empty names.")
-    if len(set(cleaned)) != len(cleaned):
-        raise ValueError(f"{label} must not contain repeated names.")
-    return cleaned
 
 
 def _validate_supported_correction(correction: str) -> None:
@@ -93,64 +80,6 @@ def _validate_replay_options(order: str, n_orders: int, seed: int | None) -> Non
             raise ValueError(
                 f"seed must be a non-negative integer, not {seed!r}."
             )
-
-
-@dataclass(frozen=True)
-class StudyConfig:
-    """Fixed settings for an evaluation study (from ``study.yaml``)."""
-
-    study_id: str
-    baseline: str
-    policies: tuple[str, ...]
-    tasks: tuple[str, ...]
-    metric: Literal["success", "progress"] = "success"
-    alpha: float = 0.05
-    delta: float = 0.10
-    max_trials: int = 100
-    correction: Literal["fwer", "fdr"] = "fwer"
-
-    def __post_init__(self) -> None:
-        study_id = self.study_id.strip()
-        baseline = self.baseline.strip()
-        if not study_id:
-            raise ValueError("study_id must not be empty.")
-        if not baseline:
-            raise ValueError("baseline must not be empty.")
-
-        policies = _validate_non_empty_unique(self.policies, "policies")
-        tasks = _validate_non_empty_unique(self.tasks, "tasks")
-        if baseline in policies:
-            raise ValueError("baseline must not appear in policies.")
-        if self.metric not in METRICS:
-            raise ValueError(
-                f"metric must be 'success' or 'progress', not {self.metric!r}."
-            )
-        if not (0 < self.alpha <= 0.20):
-            raise ValueError(
-                f"alpha must be > 0 and <= 0.20, not {self.alpha!r}."
-            )
-        if not (0 < self.delta < 1):
-            raise ValueError(f"delta must be > 0 and < 1, not {self.delta!r}.")
-        if not _is_plain_int(self.max_trials) or self.max_trials < 1:
-            raise ValueError(
-                f"max_trials must be an integer >= 1, not {self.max_trials!r}."
-            )
-        if self.correction not in CORRECTIONS:
-            raise ValueError(
-                f"correction must be 'fwer' or 'fdr', not {self.correction!r}."
-            )
-
-        object.__setattr__(self, "study_id", study_id)
-        object.__setattr__(self, "baseline", baseline)
-        object.__setattr__(self, "policies", policies)
-        object.__setattr__(self, "tasks", tasks)
-
-    @property
-    def comparisons(self) -> tuple[tuple[str, str], ...]:
-        """Return all ``(policy, task)`` pairs compared against baseline."""
-        return tuple(
-            (policy, task) for policy in self.policies for task in self.tasks
-        )
 
 
 @dataclass(frozen=True)
@@ -725,61 +654,6 @@ def replay_study(
         seed=seed,
         comparisons=tuple(results),
     )
-
-
-def _as_name_list(value: object, field: str) -> tuple[str, ...]:
-    """Extract a YAML list of policy or task names without iterating strings."""
-    if value is None:
-        return ()
-    if isinstance(value, str) or not isinstance(value, Sequence):
-        raise TypeError(f"{field} in study.yaml must be a list of names.")
-    return tuple(str(item) for item in value)
-
-
-def _as_float(value: object, field: str) -> float:
-    """Convert a YAML numeric value to float, raising ValueError on bad input."""
-    if isinstance(value, bool) or value is None:
-        raise ValueError(f"{field} must be a number, not {value!r}.")
-    try:
-        return float(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field} must be a number, not {value!r}.") from exc
-
-
-def load_study_config(path: str | Path) -> StudyConfig:
-    """Load and validate ``study.yaml`` into a ``StudyConfig``."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise TypeError(f"study.yaml must contain a mapping: {path}")
-
-    return StudyConfig(
-        study_id=str(raw.get("study_id") or ""),
-        baseline=str(raw.get("baseline") or ""),
-        policies=_as_name_list(raw.get("policies"), "policies"),
-        tasks=_as_name_list(raw.get("tasks"), "tasks"),
-        metric=raw.get("metric", "success"),
-        alpha=_as_float(raw.get("alpha", 0.05), "alpha"),
-        delta=_as_float(raw.get("delta", 0.10), "delta"),
-        max_trials=raw.get("max_trials", 100),
-        correction=raw.get("correction", "fwer"),
-    )
-
-
-def load_trials_from_csv(path: str | Path) -> list[Trial]:
-    """Load complete rows from ``trials.csv`` using ``schema.parse_trial``."""
-    trials: list[Trial] = []
-    with Path(path).open(newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        if not reader.fieldnames:
-            raise ValueError(f"The trial file is empty: {path}")
-        for row_num, row in enumerate(reader, start=2):
-            trial, problems = parse_trial(row)
-            errors = [p.message for p in problems if p.severity == "error"]
-            if errors or trial is None:
-                joined = "; ".join(errors)
-                raise ValueError(f"Row {row_num} in {path} is invalid: {joined}")
-            trials.append(trial)
-    return trials
 
 
 def load_sample_study() -> tuple[StudyConfig, list[Trial]]:

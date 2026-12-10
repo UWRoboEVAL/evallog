@@ -30,11 +30,11 @@ from evallog.replay import (
     DECISION_NO_DATA,
     DECISION_NO_DIFF,
     SingleReplayResult,
-    StudyConfig,
     StudyReplaySummary,
 )
 from evallog.report.export import _write_bytes_atomic
 from evallog.report.summary import ComparisonStatus, status_from_replay
+from evallog.study import StudyConfig
 
 
 @dataclass(frozen=True)

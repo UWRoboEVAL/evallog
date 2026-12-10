@@ -1,6 +1,6 @@
-from evallog.io.aliases import read_aliases
-
 import pytest
+
+from evallog.io.aliases import read_aliases
 
 
 def test_read_aliases_conflict(tmp_path):
@@ -15,12 +15,6 @@ def test_read_aliases_conflict(tmp_path):
     path.write_text("alias,name\n"
                     "pi0.5,pi05_base\n"
                     "pi0.5,pi05_droid\n")
-    # try:
-    #     read_aliases(path)
-    # except ValueError as error:
-    #     assert "two names" in str(error)
-    # else:
-    #     raise AssertionError("read_aliases did not raise an error")
     with pytest.raises(ValueError, match="two names"):
         read_aliases(path)
 

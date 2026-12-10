@@ -1,4 +1,4 @@
-"""Command-line interface for evallog replay and report generation.
+"""Command-line interface for evallog: init, replay and report.
 
 Implements REP-5 and REP-13 using Click (< 9), keeping business logic cleanly
 separated in ``evallog.study``, ``evallog.replay`` and ``evallog.report``.
@@ -25,7 +25,13 @@ from evallog.replay import (
 from evallog.report import ReportFiles, generate_report, status_from_replay
 from evallog.report.plots import write_replay_evidence_plot
 from evallog.schema import Trial
-from evallog.study import StudyConfig, StudyError, load_verified_study
+from evallog.study import (
+    StudyConfig,
+    StudyError,
+    create_from_file,
+    create_study,
+    load_verified_study,
+)
 
 
 def resolve_evaluator(
@@ -353,3 +359,122 @@ def report_command(
 
     click.echo(f"HTML report: {files.html_path}")
     click.echo(f"CSV summary: {files.csv_path}")
+
+
+def _number_or_text(text: str | None, kind: type) -> object:
+    """Convert option text to ``kind``, or keep the text so the check names it."""
+    if text is None:
+        return None
+    try:
+        return kind(text)
+    except ValueError:
+        return text
+
+
+@main.command("init")
+@click.option("--name", default=None, help="Study name; also the folder name.")
+@click.option("--baseline", default=None, help="Baseline policy.")
+@click.option(
+    "--policy",
+    "policies",
+    multiple=True,
+    help="Policy compared against the baseline. Repeat for more.",
+)
+@click.option("--task", "tasks", multiple=True, help="Task. Repeat for more.")
+@click.option("--metric", default=None, help="success or progress [default: success].")
+@click.option("--alpha", default=None, help="Error rate, > 0 and <= 0.20 [default: 0.05].")
+@click.option("--delta", default=None, help="Smallest meaningful difference [default: 0.10].")
+@click.option(
+    "--max-trials",
+    default=None,
+    help="Most complete pairs per comparison [default: 100].",
+)
+@click.option("--correction", default=None, help="fwer or fdr [default: fwer].")
+@click.option(
+    "--from",
+    "from_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Copy every setting from this existing study.yaml.",
+)
+@click.option(
+    "--dir",
+    "root",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=".",
+    show_default=True,
+    help="Folder to create the study folder in.",
+)
+@click.pass_context
+def init_command(
+    ctx: click.Context,
+    name: str | None,
+    baseline: str | None,
+    policies: tuple[str, ...],
+    tasks: tuple[str, ...],
+    metric: str | None,
+    alpha: str | None,
+    delta: str | None,
+    max_trials: str | None,
+    correction: str | None,
+    from_path: Path | None,
+    root: Path,
+) -> None:
+    """Create a study folder with fixed settings.
+
+    Exit codes: 0 created, 2 invalid settings, 1 the folder already exists
+    or cannot be written.
+    """
+    options = {
+        "metric": metric,
+        "alpha": _number_or_text(alpha, float),
+        "delta": _number_or_text(delta, float),
+        "max_trials": _number_or_text(max_trials, int),
+        "correction": correction,
+    }
+    try:
+        if from_path is not None:
+            given = [
+                flag
+                for flag, value in (
+                    ("--baseline", baseline),
+                    ("--policy", policies),
+                    ("--task", tasks),
+                    *((f"--{key.replace('_', '-')}", v) for key, v in options.items()),
+                )
+                if value
+            ]
+            if given:
+                raise click.UsageError(
+                    f"--from copies every setting; do not combine it with "
+                    f"{', '.join(given)}."
+                )
+            folder, config, defaults_used = create_from_file(
+                from_path, root, name or ""
+            )
+        else:
+            folder, config, defaults_used = create_study(
+                root, name or "", baseline or "", policies, tasks, **options
+            )
+    except StudyError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2 if exc.problems else 1)
+        return
+    except OSError as exc:
+        click.echo(f"Error: could not create the study: {exc}", err=True)
+        ctx.exit(1)
+        return
+
+    n_policies, n_tasks = len(config.policies), len(config.tasks)
+    click.echo(f"Created study: {folder.resolve()}")
+    click.echo(
+        f"Comparisons: {len(config.comparisons)} "
+        f"({n_policies} {'policy' if n_policies == 1 else 'policies'} x "
+        f"{n_tasks} {'task' if n_tasks == 1 else 'tasks'}, "
+        f"each against baseline {config.baseline})"
+    )
+    if defaults_used:
+        used = ", ".join(f"{key}={getattr(config, key)}" for key in defaults_used)
+        click.echo(f"Settings from defaults: {used}")
+    else:
+        click.echo("Settings from defaults: none")

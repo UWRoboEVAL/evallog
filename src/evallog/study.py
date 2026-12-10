@@ -16,8 +16,14 @@ Every component reads a study through ``load_verified_study``.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
+import os
+import re
+import secrets
+import shutil
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,7 +31,7 @@ from typing import Literal
 
 import yaml
 
-from evallog.schema import Trial
+from evallog.schema import FIELDS, Trial
 from evallog.store import load_trials_from_csv
 
 METRICS: tuple[str, ...] = ("success", "progress")
@@ -45,8 +51,54 @@ FINGERPRINT_FILE = "study.yaml.sha256"
 TRIALS_FILE = "trials.csv"
 
 
+SETTING_NAMES: tuple[str, ...] = (
+    "study_id",
+    "baseline",
+    "policies",
+    "tasks",
+    *DEFAULTS,
+)
+
+# One plain-language line written above each setting in a new study.yaml.
+_SETTING_COMMENTS: dict[str, str] = {
+    "study_id": "Unique name of this evaluation study.",
+    "baseline": "Baseline policy that all other policies are compared against.",
+    "policies": "Candidate policies to compare against the baseline.",
+    "tasks": "Tasks included in this study.",
+    "metric": (
+        "Outcome metric compared across paired trials: "
+        "success (0/1) or progress (0 to 1)."
+    ),
+    "alpha": (
+        "Maximum false-conclusion rate allowed across all comparisons "
+        "together (0 < alpha <= 0.20)."
+    ),
+    "delta": (
+        "Smallest difference in metric that is practically meaningful "
+        "(0 < delta < 1)."
+    ),
+    "max_trials": (
+        "Maximum number of complete pairs evaluated per comparison before "
+        "stopping as inconclusive."
+    ),
+    "correction": "Multiple-comparison error control method: fwer (Bonferroni) or fdr.",
+}
+
+_STUDY_NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+
 class StudyError(Exception):
-    """A study cannot be created or read (missing, changed or invalid)."""
+    """A study cannot be created or read (missing, changed or invalid).
+
+    Attributes:
+        problems: Every problem with the settings, when the error is
+            invalid settings; empty for any other error (folder exists,
+            fingerprint mismatch, unreadable file).
+    """
+
+    def __init__(self, message: str, problems: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.problems: list[str] = list(problems)
 
 
 def _is_plain_int(value: object) -> bool:
@@ -236,3 +288,247 @@ def load_verified_study(study_dir: str | Path) -> tuple[StudyConfig, list[Trial]
         raise StudyError(f"Invalid {TRIALS_FILE} in {root}: {exc}") from exc
 
     return config, trials, root
+
+
+def _name_list_problems(value: object, label: str) -> list[str]:
+    """Return the problems with a list of policy or task names."""
+    if value is None:
+        return [f"{label} is missing. Give one or more names."]
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        return [f"{label} must be a list of names, not {value!r}."]
+    if any(not isinstance(item, str) for item in value):
+        return [f"{label} must be a list of text names, not {list(value)!r}."]
+    cleaned = [item.strip() for item in value]
+    if not cleaned or any(not item for item in cleaned):
+        return [f"{label} must contain one or more non-empty names."]
+    repeated = sorted({item for item in cleaned if cleaned.count(item) > 1})
+    if repeated:
+        return [f"{label} must not contain repeated names: {', '.join(repeated)}."]
+    return []
+
+
+def _is_number(value: object) -> bool:
+    """Return True for int or float, excluding bool."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def validate_settings(raw: dict) -> list[str]:
+    """Return every problem with a settings dict at once, or ``[]`` if valid.
+
+    Uses the same rules as ``StudyConfig``, plus: the study name
+    (``study_id``) must match ``[A-Za-z0-9._-]+`` and not be ``.`` or
+    ``..``, because it becomes a folder name; and unknown settings are
+    reported, so a typo such as ``alhpa`` is not silently ignored. A
+    setting in ``DEFAULTS`` that is absent is valid (it takes the default).
+    """
+    problems: list[str] = []
+
+    unknown = [key for key in raw if key not in SETTING_NAMES]
+    if unknown:
+        problems.append(
+            f"Unknown settings: {', '.join(map(repr, unknown))}. "
+            f"Allowed: {', '.join(SETTING_NAMES)}."
+        )
+
+    name = raw.get("study_id")
+    if not isinstance(name, str) or not name.strip():
+        problems.append("The study name is missing. Give a name such as libero-10.")
+    elif not _STUDY_NAME.fullmatch(name) or name in (".", ".."):
+        problems.append(
+            "The study name may use only letters, digits, '.', '_' and '-' "
+            f"(and may not be '.' or '..'), not {name!r}."
+        )
+
+    baseline = raw.get("baseline")
+    if not isinstance(baseline, str) or not baseline.strip():
+        problems.append("baseline is missing. Give the name of the baseline policy.")
+        baseline = None
+    else:
+        baseline = baseline.strip()
+
+    policies = raw.get("policies")
+    problems.extend(_name_list_problems(policies, "policies"))
+    problems.extend(_name_list_problems(raw.get("tasks"), "tasks"))
+    readable = (
+        isinstance(policies, Sequence)
+        and not isinstance(policies, str)
+        and all(isinstance(p, str) for p in policies)
+    )
+    if baseline is not None and readable and baseline in (p.strip() for p in policies):
+        problems.append(f"baseline {baseline!r} must not also appear in policies.")
+
+    if "metric" in raw and raw["metric"] not in METRICS:
+        problems.append(
+            f"metric must be 'success' or 'progress', not {raw['metric']!r}."
+        )
+    if "alpha" in raw:
+        alpha = raw["alpha"]
+        if not _is_number(alpha) or not 0 < alpha <= 0.20:
+            problems.append(f"alpha must be a number > 0 and <= 0.20, not {alpha!r}.")
+    if "delta" in raw:
+        delta = raw["delta"]
+        if not _is_number(delta) or not 0 < delta < 1:
+            problems.append(f"delta must be a number > 0 and < 1, not {delta!r}.")
+    if "max_trials" in raw:
+        max_trials = raw["max_trials"]
+        if not _is_plain_int(max_trials) or max_trials < 1:
+            problems.append(
+                f"max_trials must be a whole number >= 1, not {max_trials!r}."
+            )
+    if "correction" in raw and raw["correction"] not in CORRECTIONS:
+        problems.append(
+            f"correction must be 'fwer' or 'fdr', not {raw['correction']!r}."
+        )
+    return problems
+
+
+def _settings_yaml(config: StudyConfig) -> str:
+    """Return ``study.yaml`` text with one comment line above each setting."""
+    lines: list[str] = []
+    for key, value in settings_dict(config).items():
+        lines.append(f"# {_SETTING_COMMENTS[key]}")
+        lines.append(
+            yaml.safe_dump(
+                {key: value},
+                sort_keys=False,
+                default_flow_style=False,
+                allow_unicode=True,
+            ).rstrip("\n")
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _trials_header() -> str:
+    """Return the ``trials.csv`` header line, in ``schema.FIELDS`` order."""
+    buffer = io.StringIO()
+    csv.writer(buffer, lineterminator="\n").writerow(FIELDS)
+    return buffer.getvalue()
+
+
+def create_study(
+    root: str | Path,
+    name: str,
+    baseline: str,
+    policies: Sequence[str],
+    tasks: Sequence[str],
+    **options: object,
+) -> tuple[Path, StudyConfig, list[str]]:
+    """Create the study folder ``root/name`` with fixed settings.
+
+    Settings in ``DEFAULTS`` that are not given (or given as None) are
+    filled with their defaults. All settings are checked first; on any
+    problem nothing is created. The folder is built under a temporary name
+    inside ``root`` and renamed to ``root/name`` only when complete, so a
+    crash never leaves a half-made study under the real name.
+
+    The folder holds ``study.yaml`` (a comment line above each setting),
+    ``study.yaml.sha256``, ``trials.csv`` with only the header, and an
+    empty ``reports/`` folder.
+
+    Args:
+        root: The existing folder to create the study in.
+        name: The study name, which is also the folder name and study_id.
+        baseline: The baseline policy.
+        policies: The policies compared against the baseline.
+        tasks: The tasks.
+        **options: Any of ``metric``, ``alpha``, ``delta``, ``max_trials``,
+            ``correction``.
+
+    Returns:
+        ``(folder, config, defaults_used)``: the new folder, its settings,
+        and the names of the settings that came from ``DEFAULTS``.
+
+    Raises:
+        StudyError: The settings are invalid (``problems`` lists every
+            problem), ``root`` does not exist, or ``root/name`` exists.
+    """
+    raw: dict[str, object] = {
+        "study_id": name,
+        "baseline": baseline,
+        "policies": list(policies) if isinstance(policies, list | tuple) else policies,
+        "tasks": list(tasks) if isinstance(tasks, list | tuple) else tasks,
+    }
+    defaults_used: list[str] = []
+    for key, default in DEFAULTS.items():
+        value = options.get(key)
+        if value is None:
+            value = default
+            defaults_used.append(key)
+        raw[key] = value
+    raw.update({key: value for key, value in options.items() if key not in DEFAULTS})
+
+    problems = validate_settings(raw)
+    if problems:
+        listed = "\n".join(f"  - {problem}" for problem in problems)
+        raise StudyError(f"Invalid study settings:\n{listed}", problems)
+
+    config = StudyConfig(
+        study_id=name,
+        baseline=baseline,
+        policies=tuple(raw["policies"]),
+        tasks=tuple(raw["tasks"]),
+        metric=raw["metric"],
+        alpha=float(raw["alpha"]),
+        delta=float(raw["delta"]),
+        max_trials=raw["max_trials"],
+        correction=raw["correction"],
+    )
+
+    root = Path(root)
+    if not root.is_dir():
+        raise StudyError(f"The folder {root} does not exist.")
+    target = root / config.study_id
+    exists_message = (
+        f"{target} already exists. Choose another name; "
+        "an existing study is never overwritten."
+    )
+    if target.exists() or target.is_symlink():
+        raise StudyError(exists_message)
+
+    staging = root / f".{config.study_id}.creating-{secrets.token_hex(4)}"
+    os.mkdir(staging)
+    try:
+        (staging / SETTINGS_FILE).write_text(_settings_yaml(config), encoding="utf-8")
+        (staging / FINGERPRINT_FILE).write_text(
+            compute_fingerprint(config) + "\n", encoding="utf-8"
+        )
+        (staging / TRIALS_FILE).write_text(_trials_header(), encoding="utf-8")
+        (staging / "reports").mkdir()
+        if load_study_config(staging / SETTINGS_FILE) != config:
+            raise StudyError("Internal error: study.yaml did not read back the same.")
+        try:
+            os.rename(staging, target)
+        except OSError as exc:
+            if target.exists():
+                raise StudyError(exists_message) from exc
+            raise
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return target, config, defaults_used
+
+
+def create_from_file(
+    yaml_path: str | Path, root: str | Path, name: str
+) -> tuple[Path, StudyConfig, list[str]]:
+    """Create a new study named ``name`` with the settings of ``yaml_path``.
+
+    The ``study_id`` in the file is replaced by ``name``; every other
+    setting is copied. Settings missing from the file take their defaults.
+    Returns and raises as ``create_study``.
+    """
+    path = Path(yaml_path)
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise StudyError(f"Could not read {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        problem = f"{path} must hold settings (key: value lines)."
+        raise StudyError(f"Invalid study settings:\n  - {problem}", [problem])
+
+    settings = {str(key): value for key, value in raw.items()}
+    settings.pop("study_id", None)
+    baseline = settings.pop("baseline", None)
+    policies = settings.pop("policies", None)
+    tasks = settings.pop("tasks", None)
+    return create_study(root, name, baseline, policies, tasks, **settings)

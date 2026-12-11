@@ -1,100 +1,43 @@
-"""Command-line interface for evallog replay and report generation.
+"""Command-line interface for evallog: init, replay and report.
 
 Implements REP-5 and REP-13 using Click (< 9), keeping business logic cleanly
-separated in ``evallog.replay`` and ``evallog.report``.
+separated in ``evallog.study``, ``evallog.replay`` and ``evallog.report``.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import importlib
 import json
 from pathlib import Path
 from typing import Any
 
 import click
-import yaml
 
 from evallog.replay import (
     RandomReplayResult,
     SequenceEvaluator,
     SingleReplayResult,
-    StudyConfig,
     StudyReplaySummary,
     load_sample_study,
-    load_study_config,
-    load_trials_from_csv,
     replay_study,
 )
 from evallog.report import ReportFiles, generate_report, status_from_replay
 from evallog.report.plots import write_replay_evidence_plot
 from evallog.schema import Trial
-
-_FINGERPRINT_CANDIDATES: tuple[str, ...] = (
-    "study.yaml.sha256",
-    ".study.yaml.sha256",
-    ".fingerprint",
+from evallog.study import (
+    StudyConfig,
+    StudyError,
+    create_from_file,
+    create_study,
+    load_verified_study,
 )
-
-
-class StudyCLIError(Exception):
-    """Domain or file error mapped to CLI exit code 1."""
-
-
-def verify_study_fingerprint(study_dir: Path) -> None:
-    """Verify ``study.yaml`` against any stored fingerprint file in ``study_dir``."""
-    settings_path = study_dir / "study.yaml"
-    if not settings_path.is_file():
-        raise StudyCLIError(f"Missing study.yaml in {study_dir}.")
-
-    actual_hash = hashlib.sha256(settings_path.read_bytes()).hexdigest()
-    for name in _FINGERPRINT_CANDIDATES:
-        fp_path = study_dir / name
-        if not fp_path.is_file():
-            continue
-        raw = fp_path.read_text(encoding="utf-8").strip()
-        expected_hash = raw.split()[0].lower() if raw else ""
-        if not expected_hash or expected_hash != actual_hash:
-            raise StudyCLIError(
-                f"study.yaml in {study_dir} changed after creation "
-                "(fingerprint mismatch). Create a new study instead."
-            )
-        return
-
-
-def load_verified_study(study_dir: str | Path) -> tuple[StudyConfig, list[Trial], Path]:
-    """Load and validate ``study.yaml`` and ``trials.csv`` from ``study_dir``."""
-    root = Path(study_dir)
-    if not root.is_dir():
-        raise StudyCLIError(f"Study folder does not exist: {root}")
-
-    verify_study_fingerprint(root)
-    try:
-        config = load_study_config(root / "study.yaml")
-    except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
-        raise StudyCLIError(f"Invalid study.yaml in {root}: {exc}") from exc
-
-    if config.correction == "fdr":
-        raise StudyCLIError(
-            "Correction method 'fdr' is not supported yet; use 'fwer'."
-        )
-
-    trials_path = root / "trials.csv"
-    if not trials_path.is_file():
-        raise StudyCLIError(f"Missing trials.csv in {root}.")
-    try:
-        trials = load_trials_from_csv(trials_path)
-    except (OSError, ValueError, TypeError) as exc:
-        raise StudyCLIError(f"Invalid trials.csv in {root}: {exc}") from exc
-
-    return config, trials, root
 
 
 def resolve_evaluator(
     explicit: SequenceEvaluator | None = None,
 ) -> SequenceEvaluator:
-    """Resolve the STA-8 sequential evaluator or raise ``StudyCLIError``."""
+    """Resolve the STA-8 sequential evaluator or raise ``StudyError``."""
     if explicit is not None:
         return explicit
 
@@ -109,7 +52,7 @@ def resolve_evaluator(
             if callable(candidate):
                 return candidate
 
-    raise StudyCLIError(
+    raise StudyError(
         "Statistics engine (evallog.stats / STA-8) is not installed yet. "
         "Pass an evaluator via the Python API or wait for the stats module."
     )
@@ -181,7 +124,7 @@ def _load_cli_inputs(
     if sample:
         config, trials = load_sample_study()
         if config.correction == "fdr":
-            raise StudyCLIError(
+            raise StudyError(
                 "Correction method 'fdr' is not supported yet; use 'fwer'."
             )
         return config, trials, Path(".")
@@ -355,7 +298,7 @@ def replay_command(
             plot_path=plot_path,
             evaluate=_evaluator_from_ctx(ctx),
         )
-    except (StudyCLIError, ValueError, TypeError, OSError) as exc:
+    except (StudyError, ValueError, TypeError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
         return
@@ -409,10 +352,129 @@ def report_command(
             include_plot=not no_plot,
             evaluate=_evaluator_from_ctx(ctx),
         )
-    except (StudyCLIError, ValueError, TypeError, OSError) as exc:
+    except (StudyError, ValueError, TypeError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
         return
 
     click.echo(f"HTML report: {files.html_path}")
     click.echo(f"CSV summary: {files.csv_path}")
+
+
+def _number_or_text(text: str | None, kind: type) -> object:
+    """Convert option text to ``kind``, or keep the text so the check names it."""
+    if text is None:
+        return None
+    try:
+        return kind(text)
+    except ValueError:
+        return text
+
+
+@main.command("init")
+@click.option("--name", default=None, help="Study name; also the folder name.")
+@click.option("--baseline", default=None, help="Baseline policy.")
+@click.option(
+    "--policy",
+    "policies",
+    multiple=True,
+    help="Policy compared against the baseline. Repeat for more.",
+)
+@click.option("--task", "tasks", multiple=True, help="Task. Repeat for more.")
+@click.option("--metric", default=None, help="success or progress [default: success].")
+@click.option("--alpha", default=None, help="Error rate, > 0 and <= 0.20 [default: 0.05].")
+@click.option("--delta", default=None, help="Smallest meaningful difference [default: 0.10].")
+@click.option(
+    "--max-trials",
+    default=None,
+    help="Most complete pairs per comparison [default: 100].",
+)
+@click.option("--correction", default=None, help="fwer or fdr [default: fwer].")
+@click.option(
+    "--from",
+    "from_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Copy every setting from this existing study.yaml.",
+)
+@click.option(
+    "--dir",
+    "root",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=".",
+    show_default=True,
+    help="Folder to create the study folder in.",
+)
+@click.pass_context
+def init_command(
+    ctx: click.Context,
+    name: str | None,
+    baseline: str | None,
+    policies: tuple[str, ...],
+    tasks: tuple[str, ...],
+    metric: str | None,
+    alpha: str | None,
+    delta: str | None,
+    max_trials: str | None,
+    correction: str | None,
+    from_path: Path | None,
+    root: Path,
+) -> None:
+    """Create a study folder with fixed settings.
+
+    Exit codes: 0 created, 2 invalid settings, 1 the folder already exists
+    or cannot be written.
+    """
+    options = {
+        "metric": metric,
+        "alpha": _number_or_text(alpha, float),
+        "delta": _number_or_text(delta, float),
+        "max_trials": _number_or_text(max_trials, int),
+        "correction": correction,
+    }
+    try:
+        if from_path is not None:
+            given = [
+                flag
+                for flag, value in (
+                    ("--baseline", baseline),
+                    ("--policy", policies),
+                    ("--task", tasks),
+                    *((f"--{key.replace('_', '-')}", v) for key, v in options.items()),
+                )
+                if value
+            ]
+            if given:
+                raise click.UsageError(
+                    f"--from copies every setting; do not combine it with "
+                    f"{', '.join(given)}."
+                )
+            folder, config, defaults_used = create_from_file(
+                from_path, root, name or ""
+            )
+        else:
+            folder, config, defaults_used = create_study(
+                root, name or "", baseline or "", policies, tasks, **options
+            )
+    except StudyError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2 if exc.problems else 1)
+        return
+    except OSError as exc:
+        click.echo(f"Error: could not create the study: {exc}", err=True)
+        ctx.exit(1)
+        return
+
+    n_policies, n_tasks = len(config.policies), len(config.tasks)
+    click.echo(f"Created study: {folder.resolve()}")
+    click.echo(
+        f"Comparisons: {len(config.comparisons)} "
+        f"({n_policies} {'policy' if n_policies == 1 else 'policies'} x "
+        f"{n_tasks} {'task' if n_tasks == 1 else 'tasks'}, "
+        f"each against baseline {config.baseline})"
+    )
+    if defaults_used:
+        used = ", ".join(f"{key}={getattr(config, key)}" for key in defaults_used)
+        click.echo(f"Settings from defaults: {used}")
+    else:
+        click.echo("Settings from defaults: none")

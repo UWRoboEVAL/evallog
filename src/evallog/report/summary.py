@@ -24,9 +24,9 @@ from evallog.replay import (
     VALID_DECISIONS,
     ComparisonTrajectory,
     SingleReplayResult,
-    StudyConfig,
 )
 from evallog.schema import Trial
+from evallog.study import StudyConfig
 
 OPEN_DECISIONS: frozenset[str] = frozenset({DECISION_KEEP_GOING, DECISION_NO_DATA})
 

@@ -22,7 +22,6 @@ from evallog.replay import (
     DECISION_NEW_BETTER,
     DECISION_NO_DATA,
     DECISION_NO_DIFF,
-    StudyConfig,
 )
 from evallog.report.summary import (
     ComparisonRow,
@@ -31,6 +30,7 @@ from evallog.report.summary import (
     build_report_data,
 )
 from evallog.schema import Trial
+from evallog.study import StudyConfig
 
 CSV_FIELDS: tuple[str, ...] = (
     "study_id",

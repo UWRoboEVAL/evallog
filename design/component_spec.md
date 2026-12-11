@@ -202,7 +202,131 @@ Trial rules in `schema.py`:
 
 ## Statistics engine
 
-*To be written by Kevin.*
+**Purpose:** Tell the study owner, after any trial, whether each comparison can stop. For each comparison it computes an interval for the difference between the new policy and the baseline that stays valid however often it is checked, applies the decision rules, and gives the result to people (`evallog status`) and to scripts (JSON and the exit code). Replay and the report use the same interval history. This version controls errors with Bonferroni (`correction: fwer`) only; `fdr` (e-BH) is a later version.
+
+**Responsibilities**
+
+- List the comparisons (STA-1), pair the trials in `timestamp` order (STA-2), and use the first of duplicate trials and count unpaired and duplicate trials (STA-3). These reuse `StudyConfig.comparisons` in `study.py` and `extract_paired_trials` in `replay.py`; they are not written again.
+- Map each paired difference from [−1, 1] to [0, 1] for the interval, and map the interval back (STA-4).
+- Compute a betting confidence sequence for one comparison at alpha / K (STA-5).
+- Apply the decision rules in order after each pair, and keep the first decision (STA-6).
+- Report "no data" and "inconclusive" (STA-7).
+- Record the interval after each pair and the pair where the decision was reached, in the `ComparisonTrajectory` format of `replay.py` (STA-8).
+- Check the interval against confseq and by simulation (STA-9).
+- Print the status table with STOP and a one-line reason (CLI-1), and give a JSON result and the exit code (CLI-2).
+
+**Parts**
+
+| File | Function | Does | Responsibilities |
+|---|---|---|---|
+| `stats/cs.py` | `betting_cs(z, alpha)` | Interval for the mean of values in [0, 1], one per step, as two arrays (empty for no values). Knows nothing about policies or pairs. Refuses a value outside [0, 1] or an `alpha` outside 0 to 1 | STA-5 |
+| `stats/decision.py` | `decide_step(lower, upper, delta)` | Returns the first rule that holds for one interval, or nothing. Refuses an interval with lower above upper or a NaN bound | STA-6 |
+| `stats/engine.py` | `evaluate_sequence(pairs, *, alpha, delta, max_trials, num_comparisons, correction)` | Checks the inputs, computes alpha / K, maps the differences, calls `betting_cs` and `decide_step` pair by pair, builds the `ComparisonTrajectory` | STA-4, STA-6, STA-7, STA-8 |
+| `stats/__init__.py` | | Exports `evaluate_sequence`, the name `cli.py` looks for | STA-8 |
+| `status.py` | `compute_status(config, trials)` | For each comparison: `extract_paired_trials`, first `max_trials` pairs, `evaluate_sequence`, `status_from_trajectory` | CLI-1, CLI-2 |
+| `status.py` | `format_status_table(config, statuses)`, `status_to_json(config, statuses)`, `exit_code(statuses)` | Terminal table, JSON text, exit code | CLI-1, CLI-2 |
+| `cli.py` | `evallog status` | Loads the study with `load_verified_study`, calls `status.py`, prints, exits | CLI-1, CLI-2 |
+
+Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `PairedTrial`, `extract_paired_trials`, `StepRecord`, `ComparisonTrajectory` and the six decision strings (`replay.py`); `ComparisonStatus`, `status_from_trajectory`, `format_conclusion` and `OPEN_DECISIONS` (`report/summary.py`).
+
+**Inputs**
+
+| Input | Kind and shape | Required |
+|---|---|---|
+| Study settings | `StudyConfig` loaded and verified by `load_verified_study`: `baseline`, `policies`, `tasks`, `metric`, `alpha`, `delta`, `max_trials`, `correction` | Yes |
+| Trials | `list[Trial]` in file order | Yes; may be empty |
+| Ordered pairs (`evaluate_sequence`) | `Sequence[PairedTrial]` in the order to use. Only `difference` (policy − baseline, from −1 to 1) is read. The caller has already cut it to `max_trials` | Yes; may be empty |
+| `alpha`, `num_comparisons` | The overall alpha (0 to 1) and K (whole number, 1 or more). The engine divides | Yes |
+| `delta`, `max_trials` | Margin for "no meaningful difference" (0 to 1); maximum number of pairs (1 or more) | Yes |
+| `correction` | Only `fwer` is supported | Yes |
+| CLI options | `--study PATH` (default: current folder), `--json` | No |
+
+**Outputs**
+
+`evaluate_sequence` returns one `ComparisonTrajectory`:
+
+| Field | Meaning |
+|---|---|
+| `steps` | One `StepRecord(pair_index, lower, upper, decision)` per pair used. `pair_index` starts at 1; `lower` and `upper` are on the difference scale (−1 to 1); `decision` is "keep going" until the last step, which holds the final decision |
+| `stopping_point` | The pair where the decision was made: the deciding pair, or `max_trials` for "inconclusive". `None` for "keep going" and "no data" |
+| `decision` | One of the six strings in `replay.py` |
+| `pairs_used` | `stopping_point` when decided; otherwise the number of pairs given; 0 for "no data" |
+
+| Case | Output | To |
+|---|---|---|
+| A rule holds at pair t | `steps` for pairs 1 to t; the rule's decision; `stopping_point` t. Later pairs are not used | Status, replay, report |
+| `max_trials` pairs and no rule held | "inconclusive" at pair `max_trials` | Status, replay, report |
+| Fewer than `max_trials` pairs and no rule held | "keep going"; `stopping_point` `None` | Status, replay, report |
+| No pairs | No steps; "no data"; `stopping_point` `None`; `pairs_used` 0 | Status, replay, report |
+| `evallog status` | One row per comparison: STOP for settled comparisons, the decision, pairs used, interval, and the one-line reason from `format_conclusion`. Then the unpaired and duplicate counts as warnings. Exit code 0, 3 or 4 | User |
+| `evallog status --json` | The same result as JSON on standard output: `study_id`, `alpha`, `num_comparisons`, `per_comparison_alpha`, `exit_code`, and one object per comparison (`policy`, `task`, `decision`, `settled`, `pairs_used`, `stopping_point`, `lower`, `upper`, `unpaired_count`, `duplicate_count`, `reason`) | Script, CI |
+| Refused: missing or changed study, invalid `trials.csv`, `correction: fdr` | A message that says why; exit code 1. A wrong option: exit code 2 | User, script |
+
+Exit code: 3 if any comparison says "baseline is better"; otherwise 4 if any comparison is "keep going" or "no data"; otherwise 0. "Inconclusive" and "no meaningful difference" count as settled.
+
+**Interfaces**
+
+| With | Statistics engine sends | Statistics engine gets back |
+|---|---|---|
+| User, through the CLI (`evallog status`) | The table or JSON, messages and the exit code | `--study`, `--json` |
+| LIBERO rollouts and logger (STU-7, STU-8, LOG-8) | A study folder | Verified `StudyConfig` and all trials in file order, from `load_verified_study` in `study.py` |
+| Report and dashboard: replay (REP-2, REP-3) | A `ComparisonTrajectory` for each ordered pair sequence | The ordered pairs, `alpha`, `delta`, `max_trials`, K and `correction`. For the full-data result, replay passes all pairs with a larger `max_trials` |
+| Report and dashboard: shared code | Nothing | `extract_paired_trials` with the unpaired and duplicate counts; `status_from_trajectory` and `format_conclusion` for each row |
+
+**Use-case evidence**
+
+- Issue #10 Check Comparison Decisions: one line per comparison with the decision, trial count and interval; a stated error rate that holds however often the user checks and covers all comparisons (alpha / K); success and progress metrics; a visible STOP and a one-line reason; a machine-readable result and exit codes 0, 3 and 4; "inconclusive" at the maximum number of trials and "no data" without pairs; the status command only reads the study.
+- Issue #12 Replay Records and Issue #13 Generate a Report: both use the same interval history (STA-8) instead of their own statistics.
+- Waudby-Smith and Ramdas (2024), Estimating means of bounded random variables by betting: the method behind STA-5.
+
+**Failure or uncertainty behavior**
+
+- No pairs: "no data". It is not a decision; the comparison stays open.
+- `max_trials` reached without a decision: "inconclusive". It is final.
+- After a decision, later pairs are not used and do not change it.
+- More pairs than `max_trials` given: only the first `max_trials` are used.
+- `correction: fdr`: refuse with "Correction method 'fdr' is not supported yet; use 'fwer'." Any other value that is not `fwer`: refuse with "Unsupported correction method" and the value (the same messages as `replay.py`).
+- `alpha` or `delta` not above 0 and below 1, `num_comparisons` or `max_trials` not a whole number of 1 or more, or a difference outside −1 to 1 (or NaN): refuse with a `ValueError` that names the value.
+- `decide_step` gets an interval with `lower` above `upper`, or a `lower` or `upper` that is NaN: refuse with a `ValueError` that names the values. Neither can happen when the engine works correctly, so this catches a bug upstream instead of returning a wrong decision or `None` without notice.
+- The running intersection is empty (lower above upper): use that pair's own interval for that step. This happens with probability at most alpha / K.
+- `betting_cs` gets a value outside 0 to 1 (or NaN), or an `alpha` not between 0 and 1: refuse with a `ValueError` that names the value. For no values it returns two empty arrays.
+- Unpaired and duplicate trials are not used; `evallog status` shows their counts as a warning.
+- Missing or changed `study.yaml`: refuse before computing; exit code 1.
+- `evallog status` never writes a file.
+
+**Checks**
+
+At least one check for each responsibility, plus two for the interfaces.
+
+| ID | Given | Expect |
+|---|---|---|
+| STA-1 to STA-3 | Covered by the replay checks (REP-1); see the replay interface check below | Status uses the same pairs as replay |
+| STA-4 | Differences −1, 0 and +1 | 0, 0.5 and 1 inside; the returned interval is on the difference scale |
+| STA-5 | Fixed inputs and the stored confseq results | Lower and upper match within 1e-6 at every step |
+| STA-5 | `alpha` 0.05 and `num_comparisons` 20 | The interval is computed at 0.0025 |
+| STA-5 | `correction` `fdr` | Refused |
+| STA-6 | Interval [0.02, 0.08], `delta` 0.10 | "no meaningful difference" (checked before "new policy is better") |
+| STA-6 | Interval [0.04, 0.21], `delta` 0.10 | "new policy is better" |
+| STA-6 | Interval [−0.30, −0.05], `delta` 0.10 | "baseline is better" |
+| STA-6 | Decided at pair 37, with 60 pairs given | 37 steps; `stopping_point` 37; `pairs_used` 37 |
+| STA-7 | No pairs | "no data"; no steps |
+| STA-7 | 100 pairs, no rule holds, `max_trials` 100 | "inconclusive"; `stopping_point` 100 |
+| STA-7 | 40 pairs, no rule holds, `max_trials` 100 | "keep going"; `stopping_point` `None`; `pairs_used` 40 |
+| STA-8 | Any input | `pair_index` runs from 1; lower ≤ upper; the interval never widens (except at a step where the running intersection is empty); every decision is one of the six strings |
+| STA-9 | 1,000 simulated sequences with a known mean | The interval misses the true mean at some step in at most alpha of them, within simulation error |
+| STA-9 | 1,000 simulated studies of two equal policies | A winner is called in at most alpha of them, within simulation error |
+| CLI-1 | 1 settled, 1 "keep going" and 1 "no data" comparison | 3 rows; STOP only on the settled one; each row has its reason |
+| CLI-2 | One comparison says "baseline is better" | Exit code 3; the JSON parses and has one object per comparison |
+| CLI-2 | No "baseline is better", one "keep going" | Exit code 4 |
+| CLI-2 | All settled, one of them "inconclusive" | Exit code 0 |
+| Interface: replay | The bundled sample, original order | Replay decisions and stopping points match `evallog status` |
+| Interface: report | A trajectory with `stopping_point` 12 | The summary row shows the interval of step 12 |
+
+**Open questions**
+
+- Abhishek: `steps` stop at the deciding pair. Does the evidence plot work with that?
+- Should `extract_paired_trials` and the shared types move to `evallog.stats` or a shared module? Not needed before the freeze.
+- Who computes the intervals for paper results (open question in Data import)? No STA responsibility covers it now.
 
 ## Report and dashboard
 
@@ -332,6 +456,17 @@ How the components work together for Issue #11 Import Existing Records:
 2. Report and dashboard loads the verified settings and trials from Logger (`STU-7`, `STU-8`, `LOG-8`) and obtains per-comparison decisions, intervals, and stopping points from the Statistics engine (`STA-8`).
 3. Report builds the comparison summary table (keeping `keep going`, `inconclusive`, and `no data` visible), formats plain-language conclusions and the citable method summary, and counts `failure_mode` values per policy (`REP-7`–`REP-9`).
 4. Report draws the colorblind-safe evidence plot (`REP-10`), writes the self-contained HTML report and CSV summary into `reports/` (`REP-11`, `REP-12`), and prints the output paths (`REP-13`).
+
+## Interactions: Check Comparison Decisions
+
+How the components work together for Issue #10 Check Comparison Decisions:
+
+1. The user runs `evallog status` (or a script runs `evallog status --json`).
+2. The CLI loads the study with `load_verified_study`. If `study.yaml` is missing or changed, it prints why and exits with code 1.
+3. For each comparison in `StudyConfig.comparisons`, `extract_paired_trials` pairs the trials in `timestamp` order and counts unpaired and duplicate trials.
+4. The Statistics engine gets the first `max_trials` pairs and returns the interval after each pair and the decision (`evaluate_sequence`).
+5. `status_from_trajectory` and `format_conclusion` turn each result into a row with a one-line reason.
+6. The CLI prints the table with STOP for settled comparisons, or the JSON, and exits with 0, 3 or 4.
 
 ## Preliminary plan
 

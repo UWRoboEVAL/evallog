@@ -97,7 +97,8 @@ def pair_warnings(trial: Trial, existing: list[Trial]) -> list[str]:
 
     * LOG-5: the same policy already has a trial in this pair. It is a
       repeat; the Statistics engine uses the first one.
-    * LOG-6: another trial in this pair has a different ``condition_id``.
+    * LOG-6: a trial of another policy in this pair has a different
+      ``condition_id``. The same policy's own repeats are covered by LOG-5.
     """
     if trial.pair_id is None:
         return []
@@ -117,7 +118,9 @@ def pair_warnings(trial: Trial, existing: list[Trial]) -> list[str]:
         )
 
     mismatched = [
-        other for other in same_pair if other.condition_id != trial.condition_id
+        other
+        for other in same_pair
+        if other.policy != trial.policy and other.condition_id != trial.condition_id
     ]
     if mismatched:
         others = ", ".join(

@@ -80,6 +80,14 @@ def test_warns_on_mismatched_condition(study):
     assert "do not match" in result.warnings[0]
 
 
+def test_mismatch_ignores_same_policy(study):
+    """A repeat with another condition warns only as a repeat."""
+    log_trial(study, row())
+    result = log_trial(study, row(condition_id="init_01"))
+    assert len(result.warnings) == 1
+    assert "repeat" in result.warnings[0]
+
+
 def test_add_exit_codes(study):
     """evallog add exits 0 when added, 2 when invalid, 1 for a bad study."""
     runner = CliRunner()

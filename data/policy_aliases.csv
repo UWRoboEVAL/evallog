@@ -1,0 +1,10 @@
+alias,name
+π0.5-DROID,pi05_droid
+π0-DROID,pi0_droid
+π0-FAST-DROID,pi0_fast_droid
+MolmoAct2-DROID,allenai/MolmoAct2-DROID
+lerobot/pi05_libero_finetuned,pi05_base
+π0.5 (reproduced),pi05_libero
+π0.5 baseline,pi05_libero
+π0.5 (h=10),pi05_base
+"π0.5 (h=50, default)",pi05_nas50

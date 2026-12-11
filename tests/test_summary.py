@@ -13,10 +13,6 @@ def alpha_values():
 def alpha_value_results():
     return ["1%", "5%", "10%", "25%", "50%", "99%"]
 
-@pytest.fixture
-def not_alpha_values():
-    return [0, 1, 2, -1, 0.00000000001, 0.10000000001, 0.99999999999, None, "five", [1, 2]]
-
 def test_smoke_format_alpha_percent(alpha_values):
     """
     author: 15abhishek

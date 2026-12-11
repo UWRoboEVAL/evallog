@@ -62,6 +62,8 @@ def test_runs():
         (0.02, 0.08, DECISION_NO_DIFF),
         (0.04, 0.21, DECISION_NEW_BETTER),
         (-0.30, -0.05, DECISION_BASELINE_BETTER),
+        # Mirror of the first row: rule 1 also wins over rule 3 (upper < 0).
+        (-0.08, -0.02, DECISION_NO_DIFF),
         # Contains 0 and is wider than +/-delta, so no rule holds yet.
         (-0.05, 0.20, None),
     ],
@@ -97,6 +99,7 @@ def test_inverted_interval():
     [
         (math.nan, 0.10),
         (-0.10, math.nan),
+        (math.nan, math.nan),
     ],
 )
 def test_nan(lower, upper):

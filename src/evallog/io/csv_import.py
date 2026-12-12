@@ -1,10 +1,8 @@
-"""Read trial results from a CSV file.
+"""Read trial results from a CSV file, and check trial rows.
 
-The rows come back in file order, split into valid and rejected rows.
-
-TODO(Hao, TrialStore): this module does not write the valid rows to the
-study yet. That step will go through TrialStore, and will fill in
-trial_id, study_id and any missing timestamp.
+``read_trial_csv`` reads the file. ``check_rows`` splits the rows of any
+trial table into valid and rejected rows, in their order.
+``evallog.io.study_import`` adds the valid rows to a study.
 """
 
 from collections.abc import Callable
@@ -22,10 +20,7 @@ RowCheck = Callable[[dict], str | None]
 
 
 def accept_all(row: dict) -> str | None:
-    """Accept every row.
-
-    TODO(Hao, schema.py): replace with the shared row check.
-    """
+    """Accept every row. This is the default when no row check is given."""
     return None
 
 
@@ -37,6 +32,77 @@ class ImportResult:
     rejected: pd.DataFrame  # the same columns, plus "reason"
 
 
+def read_trial_csv(
+    path: str | Path,
+    renames: dict[str, str] | None = None,
+) -> pd.DataFrame:
+    """Read a CSV file of trial results.
+
+    Args:
+        path: The CSV file.
+        renames: Column renames, such as ``{"result": "success"}``.
+
+    Returns:
+        One row per trial, in file order. Every value is text.
+
+    Raises:
+        ValueError: The file is empty, or a column name appears twice.
+    """
+    try:
+        table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    except pd.errors.EmptyDataError:
+        raise ValueError(f"The file is empty: {path}") from None
+    if table.empty:
+        raise ValueError(f"The file is empty: {path}")
+
+    if renames:
+        table = table.rename(columns=renames)
+    repeated = table.columns[table.columns.duplicated()].tolist()
+    if repeated:
+        raise ValueError(f"These columns appear twice: {', '.join(repeated)}")
+    return table
+
+
+def check_rows(
+    table: pd.DataFrame,
+    metric: str = "success",
+    aliases: dict[str, str] | None = None,
+    check_row: RowCheck = accept_all,
+) -> ImportResult:
+    """Check each row of a trial table.
+
+    Args:
+        table: One row per trial, as text, such as from ``read_trial_csv``.
+        metric: The study metric, ``success`` or ``progress``. This column
+            is required.
+        aliases: Policy aliases, from ``read_aliases``.
+        check_row: Returns None for a valid row, or the reason it is invalid.
+
+    Returns:
+        The valid and rejected rows, in the order of the table.
+
+    Raises:
+        ValueError: The metric is unknown, or a required column is missing.
+    """
+    if metric not in METRICS:
+        raise ValueError(f"The metric must be success or progress, not {metric!r}")
+
+    needed = (*REQUIRED_COLUMNS, metric)
+    missing = [col for col in needed if col not in table.columns]
+    if missing:
+        raise ValueError(f"The file is missing: {', '.join(missing)}")
+
+    if aliases:
+        table = table.assign(policy=apply_aliases(table["policy"], aliases))
+
+    reasons = [check_row(row) for row in table.to_dict("records")]
+    table = table.assign(reason=reasons)
+    is_valid = table["reason"].isna()
+    valid = table[is_valid].drop(columns="reason").reset_index(drop=True)
+    rejected = table[~is_valid].reset_index(drop=True)
+    return ImportResult(valid=valid, rejected=rejected)
+
+
 def import_csv(
     path: str | Path,
     metric: str = "success",
@@ -44,7 +110,7 @@ def import_csv(
     aliases: dict[str, str] | None = None,
     check_row: RowCheck = accept_all,
 ) -> ImportResult:
-    """Read a CSV file of trial results.
+    """Read a CSV file of trial results and check each row.
 
     Args:
         path: The CSV file.
@@ -61,32 +127,5 @@ def import_csv(
         ValueError: The metric is unknown, the file is empty, a column name
             appears twice, or a required column is missing.
     """
-    if metric not in METRICS:
-        raise ValueError(f"The metric must be success or progress, not {metric!r}")
-
-    try:
-        table = pd.read_csv(path, dtype=str, keep_default_na=False)
-    except pd.errors.EmptyDataError:
-        raise ValueError(f"The file is empty: {path}") from None
-    if table.empty:
-        raise ValueError(f"The file is empty: {path}")
-
-    if renames:
-        table = table.rename(columns=renames)
-    repeated = table.columns[table.columns.duplicated()].tolist()
-    if repeated:
-        raise ValueError(f"These columns appear twice: {', '.join(repeated)}")
-
-    needed = (*REQUIRED_COLUMNS, metric)
-    missing = [col for col in needed if col not in table.columns]
-    if missing:
-        raise ValueError(f"The file is missing: {', '.join(missing)}")
-
-    if aliases:
-        table["policy"] = apply_aliases(table["policy"], aliases)
-
-    table["reason"] = [check_row(row) for row in table.to_dict("records")]
-    is_valid = table["reason"].isna()
-    valid = table[is_valid].drop(columns="reason").reset_index(drop=True)
-    rejected = table[~is_valid].reset_index(drop=True)
-    return ImportResult(valid=valid, rejected=rejected)
+    table = read_trial_csv(path, renames)
+    return check_rows(table, metric, aliases, check_row)

@@ -183,6 +183,10 @@ def import_to_study(
         raise ValueError("RoboArena trials need a task name, such as roboarena")
 
     path = Path(path)
+    # "." and ".." have no file name, which the rejected file and the
+    # import record need, so use the full path for them.
+    if path.name in ("", ".."):
+        path = path.resolve()
     config, trials, folder = load_verified_study(study_dir)
 
     digest = input_hash(path)

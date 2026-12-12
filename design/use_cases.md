@@ -133,7 +133,7 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 *   **Operational Workflows:**
     *   *Precondition:* The study exists (Use Case 1) and names the policies and tasks to import.
     *   *Standard Operations:* The user points the import command at a file. The tool converts the records into trials, checks each row, and adds the valid rows to the study in their original order.
-    *   *Edge/Exception Operations:* The tool does not import invalid rows; it lists each one with the reason. The checks and warnings are the same as in Use Case 2. A policy name that matches an entry in the alias table is replaced by its standard name.
+    *   *Edge/Exception Operations:* The tool does not import invalid rows; it lists each one with the reason. The checks are the same as in Use Case 2. A policy name that matches an entry in the alias table is replaced by its standard name.
 
 ### What Needs and Desires Do They Have for the Tool?
 *   **Functional Needs:**

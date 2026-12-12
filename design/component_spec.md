@@ -38,7 +38,7 @@ evallog has four components. Each component section uses the same template. Resp
 
 What each file holds:
 
-- **Trial CSV:** one row per trial. It needs `source`, `policy`, `task` and the study's metric column (`success` or `progress`). TrialStore fills in `trial_id`, `study_id` and a missing `timestamp`.
+- **Trial CSV:** one row per trial. It needs `source`, `policy`, `task` and `success`, and `progress` too when the study compares progress. TrialStore fills in `trial_id`, `study_id` and a missing `timestamp`.
 - **RoboArena:** one `metadata.yaml` per session, with `binary_success` (0 or 1) and `partial_success` (0 to 1) for each policy. Evaluator email addresses are not copied.
 - **Paper results CSV:** one row per reported result, with `paper`, `policy`, `task`, `successes`, `trials` and `source`. `successes` and `trials` are whole numbers, `trials` is more than 0, and `successes` is at most `trials`. Other columns, such as `note`, are kept.
 
@@ -59,6 +59,7 @@ What each file holds:
 | User, through the CLI | Counts, messages and the exit code | The command, its options and the file |
 | `schema.py` (LIBERO rollouts and logger) | One row | Nothing if the row is valid, or the reason it is invalid |
 | TrialStore (LIBERO rollouts and logger) | All valid rows at once | Success, or failure with nothing written |
+| `check_against_study` (LIBERO rollouts and logger) | One row and the study settings | Nothing, or every way the row does not fit the study |
 
 **Use-case evidence**
 
@@ -196,7 +197,6 @@ Trial rules in `schema.py`:
 
 **Open questions**
 
-- Data import requires only the metric column, but `schema.py` requires `success`. Data import should require it too.
 - Which exit codes do refused commands use? Issue #10 uses 1 and 2 for program and usage errors.
 
 ## Statistics engine
@@ -305,7 +305,7 @@ How the components work together for Issue #11 Import Existing Records:
 1. The user runs `evallog import` with a file and a study.
 2. Data import refuses the file if it was already imported. Then it reads the file and checks the required columns. If one is missing, it stops and names the column.
 3. Data import replaces policy aliases with standard names.
-4. For each row, Data import asks `schema.py` whether the row is valid, and checks that its policy and task are in the study. Invalid rows go to the rejected file with their reasons.
+4. For each row, Data import asks `schema.py` whether the row is valid, then asks `check_against_study` whether it fits the study. Invalid rows go to the rejected file with their reasons.
 5. Data import sends all valid rows to TrialStore at once. TrialStore writes them to `trials.csv`, or writes nothing if it fails.
 6. Data import prints the counts and sets the exit code. The user can then run `evallog status` to see the decisions from the Statistics engine.
 

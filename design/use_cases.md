@@ -108,7 +108,7 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 ### Assumptions and Open Questions
 *   <mark>Assumption:</mark> A pair is one baseline trial and one policy trial with the same task and the same pair identifier. One baseline trial can be in the pairs of more than one comparison.
 *   <mark>Assumption:</mark> "The number of trials" is the number of complete pairs of the comparison. The maximum number of trials is also counted in pairs.
-*   <mark>Assumption:</mark> The tool uses the pairs in the order in which they became complete in the trial table. A trial with no partner is not used.
+*   <mark>Assumption:</mark> The tool sorts the trials by `timestamp`; trials with the same `timestamp` keep their row order in the trial table. It uses the pairs in the order in which they became complete in that sorted order. A trial with no partner is not used.
 *   <mark>Assumption:</mark> A decision other than "keep going" and "no data" is final. Later trials do not change it, and they are not counted.
 *   <mark>Assumption:</mark> The difference is the policy outcome minus the baseline outcome. An interval above 0 means that the new policy is better.
 *   <mark>Assumption:</mark> The status command only reads the study. It does not change or add a file.
@@ -188,7 +188,7 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 *   <mark>Assumption:</mark> Random-order replay shuffles complete <mark>pairs</mark> using the given seed (rather than breaking pairs apart), so every shuffle contains the same set of pairs in a different arrival order.
 *   <mark>Assumption:</mark> "Undecided" in replay covers comparisons that finish as <mark>inconclusive</mark> (reached `max_trials`), `keep going` (used all available pairs before `max_trials`), or `no data` (zero complete pairs).
 *   <mark>Assumption:</mark> Hypothetical trials saved for a comparison equal total available pairs minus its stopping point (0 when undecided or settled on the final pair).
-*   <mark>Uncertainty:</mark> Does "original order" sort trials by `timestamp`, or follow row order in `trials.csv`? (Batch-converted files like `data/libero_full_trials.csv` share one `timestamp` across rows, whereas RoboArena sessions have distinct completion timestamps.)
+*   <mark>Assumption:</mark> "Original order" is the same order as in Use Case 3: trials sorted by `timestamp`, and trials with the same `timestamp` in their row order in `trials.csv`. (Batch-converted files like `data/libero_full_trials.csv` share one `timestamp` across rows, so they replay in row order.)
 *   <mark>Uncertainty:</mark> For agreement with the full-data result, is the full-data reference the sequential decision after all available pairs, or a fixed-sample test on all pairs?
 
 ## Use Case 6: Generate a Report

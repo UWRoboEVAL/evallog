@@ -80,6 +80,36 @@ def test_rejects_bad_row(tmp_path, row, reason):
     assert rejected.loc[0, "reason"].startswith(reason)
 
 
+@pytest.mark.parametrize(
+    "text, renames, message",
+    [
+        ("", None, "The file is empty"),
+        ("source,policy,task,success\n", None, "The file is empty"),
+        (
+            "source,policy,task,success,result\nsim,pi05_base,t1,1,0\n",
+            {"result": "success"},
+            "These columns appear twice: success",
+        ),
+    ],
+)
+def test_refuses_bad_file(tmp_path, text, renames, message):
+    """An empty file, or a file with a column twice, adds nothing."""
+    study = make_study(tmp_path)
+    path = tmp_path / "trials_in.csv"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        import_to_study(path, study, renames=renames)
+    assert read_trials(study) == []
+
+
+def test_unknown_format(tmp_path):
+    """A format other than csv or roboarena is refused."""
+    study = make_study(tmp_path)
+    path = write_csv(tmp_path, "sim,pi05_base,t1,1\n")
+    with pytest.raises(ValueError, match="The format must be csv or roboarena"):
+        import_to_study(path, study, file_format="xlsx")
+
+
 def test_progress_study_needs_progress(tmp_path):
     """In a study that compares progress, a row without progress is rejected."""
     folder, _, _ = create_study(
@@ -91,6 +121,19 @@ def test_progress_study_needs_progress(tmp_path):
     assert (counts.imported, counts.rejected) == (1, 1)
     rejected = pd.read_csv(counts.rejected_file, dtype=str)
     assert rejected.loc[0, "reason"].startswith("progress is missing")
+
+
+def test_progress_study_still_needs_success(tmp_path):
+    """A file without a success column is refused, even in a progress study."""
+    folder, _, _ = create_study(
+        tmp_path, "p", "pi05_base", ["pi05_nas50"], ["t1"], metric="progress"
+    )
+    path = write_csv(
+        tmp_path, "sim,pi05_base,t1,0.5\n", header="source,policy,task,progress\n"
+    )
+    with pytest.raises(ValueError, match="The file is missing: success"):
+        import_to_study(path, folder)
+    assert read_trials(folder) == []
 
 
 def test_aliases(tmp_path):
@@ -197,6 +240,25 @@ def test_command_aliases(tmp_path):
     result = run_import(path, "--study", study, "--aliases", aliases)
     assert result.exit_code == 0
     assert "Imported: 1" in result.output
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("", "The alias file is empty"),
+        ("alias,standard\npi0.5,pi05_base\n", "The alias file is missing: name"),
+    ],
+)
+def test_command_bad_alias_file(tmp_path, text, message):
+    """A bad alias file adds nothing and exits with 1."""
+    study = make_study(tmp_path)
+    aliases = tmp_path / "aliases.csv"
+    aliases.write_text(text, encoding="utf-8")
+    path = write_csv(tmp_path, "sim,pi0.5,t1,1\n")
+    result = run_import(path, "--study", study, "--aliases", aliases)
+    assert result.exit_code == 1
+    assert message in result.output
+    assert read_trials(study) == []
 
 
 def test_command_rename(tmp_path):

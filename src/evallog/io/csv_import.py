@@ -45,6 +45,35 @@ class ImportResult:
     rejected: pd.DataFrame
 
 
+def read_csv_as_text(path: str | Path) -> pd.DataFrame:
+    """Read a CSV file with every value as text.
+
+    A column name that appears twice is kept twice, so the caller can
+    refuse the file. pandas would rename the second one, such as
+    ``success`` to ``success.1``.
+
+    Args:
+        path: The CSV file.
+
+    Returns:
+        One row per line after the header, in file order.
+
+    Raises:
+        ValueError: The file is empty, or has only the header.
+    """
+    try:
+        # header=None reads the header as the first row, names unchanged.
+        table = pd.read_csv(path, dtype=str, keep_default_na=False, header=None)
+    except pd.errors.EmptyDataError:
+        raise ValueError(f"The file is empty: {path}") from None
+    # Make the first row the column names, then drop it.
+    table.columns = table.iloc[0].tolist()
+    table = table.iloc[1:].reset_index(drop=True)
+    if table.empty:
+        raise ValueError(f"The file is empty: {path}")
+    return table
+
+
 def read_trial_csv(
     path: str | Path,
     renames: dict[str, str] | None = None,
@@ -59,15 +88,10 @@ def read_trial_csv(
         One row per trial, in file order. Every value is text.
 
     Raises:
-        ValueError: The file is empty, or a column name appears twice.
+        ValueError: The file is empty, or a column name appears twice,
+            before or after the renames.
     """
-    try:
-        table = pd.read_csv(path, dtype=str, keep_default_na=False)
-    except pd.errors.EmptyDataError:
-        raise ValueError(f"The file is empty: {path}") from None
-    if table.empty:
-        raise ValueError(f"The file is empty: {path}")
-
+    table = read_csv_as_text(path)
     if renames:
         table = table.rename(columns=renames)
     repeated = table.columns[table.columns.duplicated()].tolist()

@@ -148,6 +148,20 @@ def test_import_to_study(tmp_path):
     assert [trial.pair_id for trial in trials] == ["s1", "s1", "s2"]
 
 
+def test_import_current_folder(tmp_path, monkeypatch):
+    """A dump given as "." is imported, with the rejected file next to it."""
+    study = make_study(tmp_path)
+    dump = tmp_path / "dump"
+    write_session(dump, "s1", "2025-10-17T09:00:00.000000Z", b="paligemma_droid")
+    monkeypatch.chdir(dump)
+
+    counts = import_to_study(".", study, file_format="roboarena", task="roboarena")
+
+    assert (counts.imported, counts.rejected) == (1, 1)
+    assert counts.rejected_file == tmp_path / "dump.rejected.csv"
+    assert (study / "imports.txt").read_text(encoding="utf-8").endswith("  dump\n")
+
+
 def test_import_needs_a_task(tmp_path):
     """A RoboArena import without a task name is refused."""
     study = make_study(tmp_path)

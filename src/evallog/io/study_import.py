@@ -8,7 +8,7 @@ An import takes these steps, in order:
    A row is rejected too if its ``trial_id`` is already used.
 3. Save the rejected rows, with their reasons, next to the file.
 4. Add all valid rows to the study's ``trials.csv`` at once.
-5. Remember the file, so it is not imported twice.
+5. If any row was added, remember the file, so it is not imported twice.
 """
 
 import hashlib
@@ -172,10 +172,12 @@ def import_to_study(
         StudyError: The study is missing or invalid, or its settings
             changed. Nothing was added.
         ValueError: The format is unknown, a RoboArena import has no task,
-            or the file was already imported, is empty, or is missing a
-            column. Nothing was added.
+            or the file was already imported. Or the file cannot be used:
+            it is empty, a column is missing or appears twice, or a
+            RoboArena session file is missing or invalid. Nothing was added.
         StoreError: The rows could not be written. Nothing was added.
-        OSError: The file cannot be read. Nothing was added.
+        OSError: The file cannot be read, or the rejected rows cannot be
+            saved. Nothing was added.
     """
     if file_format not in FORMATS:
         raise ValueError(f"The format must be csv or roboarena, not {file_format!r}")
@@ -183,6 +185,10 @@ def import_to_study(
         raise ValueError("RoboArena trials need a task name, such as roboarena")
 
     path = Path(path)
+    # "." and ".." have no file name, which the rejected file and the
+    # import record need, so use the full path for them.
+    if path.name in ("", ".."):
+        path = path.resolve()
     config, trials, folder = load_verified_study(study_dir)
 
     digest = input_hash(path)
@@ -196,6 +202,8 @@ def import_to_study(
     else:
         table = read_trial_csv(path, renames)
 
+    # check_row_in_study adds the trial_id of each valid row to used_ids,
+    # so a later row with the same trial_id is rejected.
     used_ids = {trial.trial_id for trial in trials}
     result = check_rows(
         table,

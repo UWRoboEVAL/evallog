@@ -594,7 +594,7 @@ def _parse_renames(pairs: tuple[str, ...]) -> dict[str, str]:
     "--rename",
     "rename_pairs",
     multiple=True,
-    help="Rename a column, such as result=success. Repeat for more.",
+    help="Rename a column of a CSV file, such as result=success. Repeat for more.",
 )
 @click.pass_context
 def import_command(

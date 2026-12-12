@@ -38,7 +38,7 @@ evallog has four components. Each component section uses the same template. Resp
 
 What each file holds:
 
-- **Trial CSV:** one row per trial. It needs `source`, `policy`, `task` and `success`, and `progress` too when the study compares progress. TrialStore fills in `trial_id`, `study_id` and a missing `timestamp`.
+- **Trial CSV:** one row per trial. It needs `source`, `policy`, `task` and `success`, and `progress` too when the study compares progress. TrialStore fills in `trial_id`, `study_id` and a missing `timestamp`. Other columns, such as `note`, are not saved.
 - **RoboArena:** one `metadata.yaml` per session, with `binary_success` (0 or 1) and `partial_success` (0 to 1) for each policy. Evaluator email addresses are not copied.
 - **Paper results CSV:** one row per reported result, with `paper`, `policy`, `task`, `successes`, `trials` and `source`. `successes` and `trials` are whole numbers, `trials` is more than 0, and `successes` is at most `trials`. Other columns, such as `note`, are kept.
 
@@ -47,9 +47,10 @@ What each file holds:
 | Case | Output | To |
 |---|---|---|
 | All rows valid | Rows added to `trials.csv` in file order; counts printed; exit code 0 | TrialStore, user |
-| Some rows invalid | Valid rows added; invalid rows and their reasons saved to `FILE.rejected.csv`; counts printed; exit code 0 | TrialStore, user |
+| Some rows invalid | Valid rows added; invalid rows and their reasons saved next to the file, such as `trials.rejected.csv` for `trials.csv`; counts printed; exit code 0 | TrialStore, user |
+| All rows invalid | Nothing added; invalid rows and their reasons saved next to the file; counts printed; exit code 0. The file can be imported again, for example with an alias file | User |
 | Empty file, or header only | Nothing added; a message says the file is empty; exit code 1 | User |
-| Refused: unreadable file, missing column, file already imported, or `study.yaml` changed | Nothing added; a message says why; exit code 1 | User |
+| Refused: unreadable file, missing or repeated column, missing or invalid RoboArena session file, file already imported, or `study.yaml` changed | Nothing added; a message says why; exit code 1 | User |
 | Paper results | Valid paper rows joined with our trials by policy name | User |
 
 **Interfaces**
@@ -70,7 +71,8 @@ What each file holds:
 **Failure or uncertainty behavior**
 
 - File missing, unreadable or empty: add nothing and say why.
-- Required column missing: add nothing and name the column.
+- Required column missing, or a column name used twice: add nothing and name the column.
+- RoboArena folder without session files, or a session file that cannot be read: add nothing and name the folder or file.
 - Invalid row: reject only that row, with its reason.
 - Policy or task not in the study: reject the row, with the reason.
 - A study that compares progress, and a row without progress: reject the row, with the reason.

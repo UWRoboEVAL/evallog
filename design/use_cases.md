@@ -148,7 +148,7 @@ Use Cases 1 to 6 are the first version. The section "Future Version" lists the f
 
 ### Inputs and Outputs
 *   **Inputs:** A CSV file or a RoboArena data dump, and the study settings; optionally an alias table for policy names.
-*   **Outputs:** New rows in the trial table, a summary of how many rows were imported and how many were rejected, and one message for each rejected row.
+*   **Outputs:** New rows in the trial table, a summary of how many rows were imported and how many were rejected, and a file that lists each rejected row with its reason.
 *   **Transformation:** The tool maps the source columns to the trial table schema, applies the alias table, checks each row, and appends the valid rows. One RoboArena A/B evaluation becomes two trials that share a pair identifier.
 
 ## Use Case 5: Replay Records

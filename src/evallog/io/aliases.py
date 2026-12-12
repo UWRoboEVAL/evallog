@@ -10,6 +10,12 @@ def read_aliases(path: str | Path) -> dict[str, str]:
 
     The file is a CSV with the columns ``alias`` and ``name``.
 
+    Args:
+        path: The alias file.
+
+    Returns:
+        A dict from each alias to its standard name.
+
     Raises:
         ValueError: The file is empty, a column is missing, or one alias
             has two names.
@@ -24,7 +30,7 @@ def read_aliases(path: str | Path) -> dict[str, str]:
         raise ValueError(f"The alias file is missing: {', '.join(missing)}")
 
     aliases = {}
-    for alias, name in zip(table["alias"], table["name"]):
+    for alias, name in zip(table["alias"], table["name"], strict=True):
         if alias in aliases and aliases[alias] != name:
             raise ValueError(
                 f"The alias {alias!r} has two names: {aliases[alias]!r} and {name!r}"
@@ -34,5 +40,13 @@ def read_aliases(path: str | Path) -> dict[str, str]:
 
 
 def apply_aliases(policies: pd.Series, aliases: dict[str, str]) -> pd.Series:
-    """Replace each alias with its standard name. Other names stay the same."""
+    """Replace each alias with its standard name. Other names stay the same.
+
+    Args:
+        policies: The policy names.
+        aliases: A dict from alias to standard name, from ``read_aliases``.
+
+    Returns:
+        The policy names with each alias replaced. The input is not changed.
+    """
     return policies.map(lambda policy: aliases.get(policy, policy))

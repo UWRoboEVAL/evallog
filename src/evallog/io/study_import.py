@@ -58,8 +58,8 @@ def check_row_in_study(
     Args:
         row: One row, as text.
         config: The study settings.
-        used_ids: The trial IDs in the study and in earlier valid rows,
-            for ``check_new_trial_id``.
+        used_ids: The trial IDs in the study and in earlier valid rows.
+            A new trial ID is added to it.
 
     Returns:
         None if the row is valid, or the reason it is not.
@@ -129,7 +129,7 @@ def already_imported(folder: Path, digest: str) -> bool:
 
 
 def remember_import(folder: Path, digest: str, name: str) -> None:
-    """Add a file to the study's import record.
+    """Add a line for the file to the study's ``imports.txt``.
 
     Args:
         folder: The study folder.

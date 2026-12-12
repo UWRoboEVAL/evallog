@@ -34,10 +34,15 @@ def accept_all(row: dict) -> str | None:
 
 @dataclass
 class ImportResult:
-    """Rows read from a file, in file order."""
+    """Rows read from a file, in file order.
+
+    Attributes:
+        valid: The rows that passed the checks.
+        rejected: The rows that did not, with one more column, ``reason``.
+    """
 
     valid: pd.DataFrame
-    rejected: pd.DataFrame  # the same columns, plus "reason"
+    rejected: pd.DataFrame
 
 
 def read_trial_csv(
@@ -81,10 +86,11 @@ def check_rows(
 
     Args:
         table: One row per trial, as text, such as from ``read_trial_csv``.
-        metric: The study metric, ``success`` or ``progress``. This column
-            is required, and so are ``REQUIRED_COLUMNS``.
+        metric: The study metric, ``success`` or ``progress``. The file must
+            have this column, and also source, policy, task and success.
         aliases: Policy aliases, from ``read_aliases``.
-        check_row: Returns None for a valid row, or the reason it is invalid.
+        check_row: A function that gets one row and returns None if it is
+            valid, or the reason it is not.
 
     Returns:
         The valid and rejected rows, in the order of the table.
@@ -124,11 +130,12 @@ def import_csv(
 
     Args:
         path: The CSV file.
-        metric: The study metric, ``success`` or ``progress``. This column
-            is required, and so are ``REQUIRED_COLUMNS``.
+        metric: The study metric, ``success`` or ``progress``. The file must
+            have this column, and also source, policy, task and success.
         renames: Column renames, such as ``{"result": "success"}``.
         aliases: Policy aliases, from ``read_aliases``.
-        check_row: Returns None for a valid row, or the reason it is invalid.
+        check_row: A function that gets one row and returns None if it is
+            valid, or the reason it is not.
 
     Returns:
         The valid and rejected rows, in file order.

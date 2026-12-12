@@ -1,7 +1,8 @@
-"""Command-line interface for evallog: init, add, replay and report.
+"""Command-line interface for evallog: init, add, import, replay and report.
 
-Implements REP-5 and REP-13 using Click (< 9), keeping business logic cleanly
-separated in ``evallog.study``, ``evallog.replay`` and ``evallog.report``.
+Implements REP-5, REP-13 and IMP-9 using Click (< 9), keeping business logic
+cleanly separated in ``evallog.study``, ``evallog.io``, ``evallog.replay`` and
+``evallog.report``.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ from typing import Any
 
 import click
 
+from evallog.io.aliases import read_aliases
+from evallog.io.study_import import FORMATS, import_to_study
 from evallog.logger import LogError, log_trial
 from evallog.replay import (
     RandomReplayResult,
@@ -535,3 +538,91 @@ def add_command(ctx: click.Context, study_dir: Path, **fields: str | None) -> No
     click.echo(f"Added trial {result.trial.trial_id}")
     for warning in result.warnings:
         click.echo(f"Warning: {warning}", err=True)
+
+
+def _parse_renames(pairs: tuple[str, ...]) -> dict[str, str]:
+    """Turn ``("result=success",)`` into ``{"result": "success"}``."""
+    renames = {}
+    for pair in pairs:
+        old, _, new = pair.partition("=")
+        if not old or not new:
+            message = f"use OLD=NEW, not {pair!r}"
+            raise click.BadParameter(message, param_hint="--rename")
+        renames[old] = new
+    return renames
+
+
+@main.command("import")
+@click.argument("file", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--format",
+    "file_format",
+    type=click.Choice(FORMATS),
+    default="csv",
+    show_default=True,
+    help="csv for a trial CSV file, roboarena for a RoboArena dump folder.",
+)
+@click.option(
+    "--task",
+    default=None,
+    help="The task for all RoboArena trials, such as roboarena.",
+)
+@click.option(
+    "--study",
+    default=".",
+    show_default=True,
+    help="The study folder, made by evallog init.",
+)
+@click.option(
+    "--aliases",
+    "alias_file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="CSV file with the columns alias and name.",
+)
+@click.option(
+    "--rename",
+    "rename_pairs",
+    multiple=True,
+    help="Rename a column, such as result=success. Repeat for more.",
+)
+@click.pass_context
+def import_command(
+    ctx: click.Context,
+    file: Path,
+    file_format: str,
+    task: str | None,
+    study: str,
+    alias_file: Path | None,
+    rename_pairs: tuple[str, ...],
+) -> None:
+    """Import trials into a study, from a CSV file or a RoboArena dump.
+
+    FILE is a trial CSV file, or with --format roboarena, a RoboArena dump
+    folder. Valid rows are added to the study. Rejected rows are saved,
+    with their reasons, next to FILE as FILE.rejected.csv.
+
+    Exit codes: 0 imported, 1 nothing was added (for example the file is
+    empty or was already imported), 2 bad options.
+    """
+    renames = _parse_renames(rename_pairs)
+    try:
+        aliases = read_aliases(alias_file) if alias_file else None
+        counts = import_to_study(
+            file,
+            study,
+            aliases=aliases,
+            renames=renames,
+            file_format=file_format,
+            task=task,
+        )
+    except (StudyError, StoreError, ValueError, OSError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        click.echo("Nothing was added.", err=True)
+        ctx.exit(1)
+        return
+
+    click.echo(f"Imported: {counts.imported}")
+    click.echo(f"Rejected: {counts.rejected}")
+    if counts.rejected_file is not None:
+        click.echo(f"Rejected rows and their reasons: {counts.rejected_file}")

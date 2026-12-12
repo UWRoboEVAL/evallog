@@ -10,5 +10,6 @@ dependencies:
   - matplotlib
   - click<9
   - pytest
+  - pytest-cov
   - ruff
   - pip

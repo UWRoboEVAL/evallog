@@ -1,3 +1,5 @@
+"""Tests for evallog.io.csv_import."""
+
 import pytest
 
 from evallog.io.csv_import import import_csv
@@ -15,8 +17,7 @@ def test_import_csv_run(tmp_path):
     """
     path = tmp_path / "tmp_trials.csv"
     # write example data to csv
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,libero_10_0,1\n")
+    path.write_text("source,policy,task,success\nsim,pi05_base,libero_10_0,1\n")
     import_csv(path)
 
 
@@ -31,9 +32,11 @@ def test_import_csv_read(tmp_path):
     pi05_base, task and success values in file order
     """
     path = tmp_path / "tmp_trials.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,libero_10_0,1\n"
-                    "real,pi0.5,roboarena_pick_cup,0\n")
+    path.write_text(
+        "source,policy,task,success\n"
+        "sim,pi05_base,libero_10_0,1\n"
+        "real,pi0.5,roboarena_pick_cup,0\n"
+    )
     result = import_csv(path, aliases={"pi0.5": "pi05_base"})
     assert len(result.valid) == 2
     assert len(result.rejected) == 0
@@ -52,8 +55,7 @@ def test_import_csv_raise(tmp_path):
     expected: ValueError saying the metric must be success or progress
     """
     path = tmp_path / "tmp_trials.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,libero_10_0,1\n")
+    path.write_text("source,policy,task,success\nsim,pi05_base,libero_10_0,1\n")
     with pytest.raises(ValueError, match="success or progress"):
         import_csv(path, metric="accuracy")
 
@@ -69,11 +71,13 @@ def test_import_csv_total(tmp_path, n_rows):
     expected: each time, valid + rejected rows = the row count
     tasks stay in file order
     """
-    all_rows = ["sim,pi05_base,task_a,1",
-                "sim,pi05_base,task_b,0",
-                "sim,pi05_base,task_c,1",
-                "sim,pi05_base,task_d,0",
-                "sim,pi05_base,task_e,1"]
+    all_rows = [
+        "sim,pi05_base,task_a,1",
+        "sim,pi05_base,task_b,0",
+        "sim,pi05_base,task_c,1",
+        "sim,pi05_base,task_d,0",
+        "sim,pi05_base,task_e,1",
+    ]
     all_tasks = ["task_a", "task_b", "task_c", "task_d", "task_e"]
     rows = all_rows[:n_rows]
     path = tmp_path / "tmp_trials.csv"
@@ -94,10 +98,12 @@ def test_import_csv_reject(tmp_path):
     other two rows in file order
     """
     path = tmp_path / "tmp_trials.csv"
-    path.write_text("source,policy,task,success\n"
-                    "sim,pi05_base,task_a,1\n"
-                    "sim,pi05_base,task_b,yes\n"
-                    "sim,pi05_base,task_c,0\n")
+    path.write_text(
+        "source,policy,task,success\n"
+        "sim,pi05_base,task_a,1\n"
+        "sim,pi05_base,task_b,yes\n"
+        "sim,pi05_base,task_c,0\n"
+    )
     result = import_csv(path, check_row=check_row)
     assert list(result.valid["task"]) == ["task_a", "task_c"]
     assert list(result.rejected["task"]) == ["task_b"]
@@ -115,8 +121,7 @@ def test_import_csv_missing(tmp_path):
     expected: ValueError name the missing column, task
     """
     path = tmp_path / "tmp_trials.csv"
-    path.write_text("source,policy,success\n"
-                    "sim,pi05_base,1\n")
+    path.write_text("source,policy,success\nsim,pi05_base,1\n")
     with pytest.raises(ValueError, match="The file is missing: task"):
         import_csv(path)
 

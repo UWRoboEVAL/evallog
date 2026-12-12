@@ -65,8 +65,8 @@ def test_adds_valid_rows_in_order(tmp_path):
     "row, reason",
     [
         ("sim,pi05_base,t1,yes", "success must be 0 or 1"),
-        ("sim,pi0,t1,1", "policy 'pi0' is not in the study"),
-        ("sim,pi05_base,t9,1", "task 't9' is not in the study"),
+        ("sim,pi0,t1,1", "policy 'pi0' is not in this study"),
+        ("sim,pi05_base,t9,1", "task 't9' is not in this study"),
     ],
 )
 def test_rejects_bad_row(tmp_path, row, reason):
@@ -78,6 +78,19 @@ def test_rejects_bad_row(tmp_path, row, reason):
     assert counts.rejected_file == tmp_path / "trials_in.rejected.csv"
     rejected = pd.read_csv(counts.rejected_file, dtype=str)
     assert rejected.loc[0, "reason"].startswith(reason)
+
+
+def test_progress_study_needs_progress(tmp_path):
+    """In a study that compares progress, a row without progress is rejected."""
+    folder, _, _ = create_study(
+        tmp_path, "p", "pi05_base", ["pi05_nas50"], ["t1"], metric="progress"
+    )
+    rows = "sim,pi05_base,t1,1,0.5\nsim,pi05_nas50,t1,0,\n"
+    path = write_csv(tmp_path, rows, header="source,policy,task,success,progress\n")
+    counts = import_to_study(path, folder)
+    assert (counts.imported, counts.rejected) == (1, 1)
+    rejected = pd.read_csv(counts.rejected_file, dtype=str)
+    assert rejected.loc[0, "reason"].startswith("progress is missing")
 
 
 def test_aliases(tmp_path):

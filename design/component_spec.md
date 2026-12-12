@@ -72,6 +72,7 @@ What each file holds:
 - Required column missing: add nothing and name the column.
 - Invalid row: reject only that row, with its reason.
 - Policy or task not in the study: reject the row, with the reason.
+- A study that compares progress, and a row without progress: reject the row, with the reason.
 - A `trial_id` already in the study, or in an earlier row of the file: reject the row, with the reason.
 - Paper result without a trial count: reject the row.
 - Writing fails partway: add nothing.

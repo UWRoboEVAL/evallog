@@ -3,9 +3,9 @@
 An import takes these steps, in order:
 
 1. Refuse a file that was already imported into the study.
-2. Read the trials and check each row with the trial rules in ``schema.py``.
-   A row is rejected too if its policy or task is not in the study, or its
-   ``trial_id`` is already used.
+2. Read the trials and check each row with the trial rules in ``schema.py``
+   and the study rules in ``logger.py``, the same rules as ``evallog add``.
+   A row is rejected too if its ``trial_id`` is already used.
 3. Save the rejected rows, with their reasons, next to the file.
 4. Add all valid rows to the study's ``trials.csv`` at once.
 5. Remember the file, so it is not imported twice.
@@ -18,6 +18,7 @@ from pathlib import Path
 from evallog import schema
 from evallog.io.csv_import import check_rows, read_trial_csv
 from evallog.io.roboarena import read_roboarena, session_files
+from evallog.logger import check_against_study
 from evallog.store import CsvTrialStore
 from evallog.study import TRIALS_FILE, StudyConfig, load_verified_study
 
@@ -50,6 +51,10 @@ def check_row_in_study(
 ) -> str | None:
     """Check one row with the trial rules, then check it fits the study.
 
+    The study rules are the same as for ``evallog add``: the policy and task
+    must be in the study, and if the study compares progress, the row needs
+    a progress value.
+
     Args:
         row: One row, as text.
         config: The study settings.
@@ -62,11 +67,9 @@ def check_row_in_study(
     reason = schema.check_row(row)
     if reason is not None:
         return reason
-    study_policies = [config.baseline] + list(config.policies)
-    if row["policy"] not in study_policies:
-        return f"policy {row['policy']!r} is not in the study"
-    if row["task"] not in config.tasks:
-        return f"task {row['task']!r} is not in the study"
+    problems = check_against_study(row, config)
+    if problems:
+        return " ".join(problems)
     return check_new_trial_id(row, used_ids)
 
 

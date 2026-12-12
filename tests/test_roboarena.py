@@ -133,7 +133,8 @@ def test_import_to_study(tmp_path):
     assert (counts.imported, counts.rejected) == (3, 1)
     assert counts.rejected_file == tmp_path / "dump.rejected.csv"
     rejected = pd.read_csv(counts.rejected_file, dtype=str)
-    assert rejected.loc[0, "reason"] == "policy 'paligemma_droid' is not in the study"
+    reason = rejected.loc[0, "reason"]
+    assert reason.startswith("policy 'paligemma_droid' is not in this study")
     trials = load_trials_from_csv(study / "trials.csv")
     assert [trial.pair_id for trial in trials] == ["s1", "s1", "s2"]
 

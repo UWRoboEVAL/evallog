@@ -111,7 +111,7 @@ At least one check for each responsibility, plus two for the interfaces.
 - Fill missing settings with defaults (STU-1), check them (STU-2), and write the study folder (STU-3).
 - Copy settings from an existing `study.yaml` (STU-4), and refuse to overwrite a study (STU-5).
 - Print a summary of the new study (STU-6).
-- Save a fingerprint of `study.yaml` and check it on every read (STU-7). Load a study for other components (STU-8).
+- Save a fingerprint of `study.yaml` in `study.yaml.sha256` and check it on every read (STU-7). The fingerprint is the SHA-256 of the parsed settings (canonical JSON with sorted keys), not of the file bytes, so editing a comment or the spacing is not a change. A study without `study.yaml.sha256` is refused. Load a study for other components (STU-8).
 - Check each row with the shared trial rules in `schema.py` (IMP-4).
 - Check a trial against the study (LOG-1), and fill `trial_id`, `study_id` and a missing `timestamp` (LOG-2).
 - Append trials through TrialStore without changing earlier rows (LOG-3), and keep saved rows after a crash (LOG-4).
@@ -140,7 +140,7 @@ Trial rules in `schema.py`:
 
 | Case | Output | To |
 |---|---|---|
-| Study created | A folder with `study.yaml`, its fingerprint, an empty `trials.csv` and `reports/`; a summary; exit code 0 | User |
+| Study created | A folder with `study.yaml`, its fingerprint `study.yaml.sha256`, an empty `trials.csv` and `reports/`; a summary; exit code 0 | User |
 | Trial logged | One new row in `trials.csv`; the trial ID and any warnings; exit code 0 | User, script |
 | Invalid settings or trial | Nothing written; one message per problem; a non-zero exit code | User, script |
 | Batch append | All rows written, or none | Data import |
@@ -164,7 +164,7 @@ Trial rules in `schema.py`:
 **Failure or uncertainty behavior**
 
 - Invalid setting or trial: write nothing, and report every problem at once.
-- Study folder already exists, or `study.yaml` changed: refuse.
+- Study folder already exists, a setting in `study.yaml` changed, or `study.yaml.sha256` is missing: refuse.
 - Crash during a write: earlier rows are never changed, and no half row is saved.
 - Missing `pair_id`, a repeated trial, or mismatched conditions: save and warn. The Statistics engine decides which trials it uses (STA-3).
 - An imported row with its own `study_id`: replace it with the study's ID. A `trial_id` already in the study: reject the row.
@@ -179,7 +179,7 @@ Trial rules in `schema.py`:
 | STU-4 | An existing `study.yaml` and a new name | Same settings, new name |
 | STU-5 | The same study created twice | The second call fails; no file changes |
 | STU-6 | 2 policies and 3 tasks | The summary says 6 comparisons |
-| STU-7 | One character changed in `study.yaml` | The next read fails |
+| STU-7 | One setting value changed in `study.yaml`; a comment changed; `study.yaml.sha256` deleted | The value change and the deleted fingerprint make the next read fail; the comment change does not |
 | STU-8 | Loading a new study | Settings and comparisons match `study.yaml` |
 | IMP-4 | `source` `Sim`, `success` `yes`, `progress` `1.3` | Three errors for that row |
 | LOG-1 | A policy that is not in the study | Rejected, with the allowed policies |

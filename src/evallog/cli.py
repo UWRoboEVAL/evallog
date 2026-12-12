@@ -1,4 +1,4 @@
-"""Command-line interface for evallog: init, import, replay and report.
+"""Command-line interface for evallog: init, add, import, replay and report.
 
 Implements REP-5, REP-13 and IMP-9 using Click (< 9), keeping business logic
 cleanly separated in ``evallog.study``, ``evallog.io``, ``evallog.replay`` and
@@ -17,6 +17,7 @@ import click
 
 from evallog.io.aliases import read_aliases
 from evallog.io.study_import import FORMATS, import_to_study
+from evallog.logger import LogError, log_trial
 from evallog.replay import (
     RandomReplayResult,
     SequenceEvaluator,
@@ -27,7 +28,7 @@ from evallog.replay import (
 )
 from evallog.report import ReportFiles, generate_report, status_from_replay
 from evallog.report.plots import write_replay_evidence_plot
-from evallog.schema import Trial
+from evallog.schema import SOURCES, Trial
 from evallog.store import StoreError
 from evallog.study import (
     StudyConfig,
@@ -482,6 +483,61 @@ def init_command(
         click.echo(f"Settings from defaults: {used}")
     else:
         click.echo("Settings from defaults: none")
+
+
+@main.command("add")
+@click.argument("study_dir", type=click.Path(path_type=Path))
+@click.option("--policy", required=True, help="Policy that ran the trial.")
+@click.option("--task", required=True, help="Task of the trial.")
+@click.option("--success", required=True, help="1 if the trial succeeded, else 0.")
+@click.option(
+    "--source",
+    type=click.Choice(SOURCES),
+    default="real",
+    show_default=True,
+    help="Where the trial ran.",
+)
+@click.option("--progress", default=None, help="Progress score from 0 to 1.")
+@click.option(
+    "--pair-id",
+    default=None,
+    help="Shared by the trials of each policy that form a pair.",
+)
+@click.option("--condition-id", default=None, help="Starting condition, such as init_00.")
+@click.option("--failure-mode", default=None, help="Why the trial failed, if it did.")
+@click.option("--evaluator", default=None, help="Who ran or judged the trial.")
+@click.option("--seed", default=None, help="Random seed, a whole number.")
+@click.option("--machine", default=None, help="Machine the trial ran on.")
+@click.option("--software-version", default=None, help="Software version used.")
+@click.option(
+    "--timestamp",
+    default=None,
+    help="ISO 8601 time with a time zone [default: now, in UTC].",
+)
+@click.pass_context
+def add_command(ctx: click.Context, study_dir: Path, **fields: str | None) -> None:
+    """Check one trial and add it to the study in STUDY_DIR.
+
+    Exit codes: 0 added (even with warnings), 2 the trial is invalid,
+    1 the study cannot be read or the trial cannot be written.
+    """
+    row = {field: value for field, value in fields.items() if value is not None}
+    try:
+        result = log_trial(study_dir, row)
+    except LogError as exc:
+        click.echo("Error: the trial was not added:", err=True)
+        for message in exc.messages:
+            click.echo(f"  - {message}", err=True)
+        ctx.exit(2)
+        return
+    except (StudyError, StoreError, OSError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(1)
+        return
+
+    click.echo(f"Added trial {result.trial.trial_id}")
+    for warning in result.warnings:
+        click.echo(f"Warning: {warning}", err=True)
 
 
 def _parse_renames(pairs: tuple[str, ...]) -> dict[str, str]:

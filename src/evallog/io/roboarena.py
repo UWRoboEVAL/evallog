@@ -99,7 +99,7 @@ def read_session(path: Path, task: str) -> list[dict]:
             for letter in sorted(policies)
         ]
     # YAMLError: not YAML. KeyError: no policies.
-    # TypeError or AttributeError: a part is not a mapping, such as an empty file.
+    # TypeError or AttributeError: a part is not a dict, such as an empty file.
     except (yaml.YAMLError, KeyError, TypeError, AttributeError) as err:
         raise ValueError(f"{path} is not a valid RoboArena session file") from err
     return rows

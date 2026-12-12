@@ -33,7 +33,10 @@ def to_count(text: str) -> int | None:
 
 
 def check_counts(row: dict) -> str | None:
-    """Check one row: no empty cells, and the counts make sense.
+    """Check one row of paper results.
+
+    No cell may be empty, both counts must be whole numbers, trials must be
+    more than 0, and successes must be at most trials.
 
     Args:
         row: One row from the file, as text.

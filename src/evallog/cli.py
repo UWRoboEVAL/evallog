@@ -541,7 +541,17 @@ def add_command(ctx: click.Context, study_dir: Path, **fields: str | None) -> No
 
 
 def _parse_renames(pairs: tuple[str, ...]) -> dict[str, str]:
-    """Turn ``("result=success",)`` into ``{"result": "success"}``."""
+    """Turn ``("result=success",)`` into ``{"result": "success"}``.
+
+    Args:
+        pairs: The values of ``--rename``, each written as OLD=NEW.
+
+    Returns:
+        A dict from each old column name to its new name.
+
+    Raises:
+        click.BadParameter: A value is not written as OLD=NEW.
+    """
     renames = {}
     for pair in pairs:
         old, _, new = pair.partition("=")
@@ -600,10 +610,12 @@ def import_command(
 
     FILE is a trial CSV file, or with --format roboarena, a RoboArena dump
     folder. Valid rows are added to the study. Rejected rows are saved,
-    with their reasons, next to FILE as FILE.rejected.csv.
+    with their reasons, next to FILE, such as trials.rejected.csv for
+    trials.csv.
 
-    Exit codes: 0 imported, 1 nothing was added (for example the file is
-    empty or was already imported), 2 bad options.
+    Exit codes: 0 when the file was checked, even if every row was
+    rejected; 1 when the file was refused and nothing was added; 2 for
+    bad options.
     """
     renames = _parse_renames(rename_pairs)
     try:

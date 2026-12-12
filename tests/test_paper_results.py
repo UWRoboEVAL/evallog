@@ -133,6 +133,13 @@ def test_missing_column(tmp_path):
         read_paper_results(write_csv(tmp_path, text))
 
 
+def test_repeated_column(tmp_path):
+    """A file with the trials column twice is an error."""
+    text = HEADER.replace("\n", ",trials\n") + "P1,pi0,t,5,10,Table 2,20\n"
+    with pytest.raises(ValueError, match="These columns appear twice: trials"):
+        read_paper_results(write_csv(tmp_path, text))
+
+
 def make_paper(policies):
     """Make paper rows, one per policy, each 45 of 50."""
     return pd.DataFrame(

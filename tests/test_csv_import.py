@@ -132,6 +132,11 @@ def test_import_csv_missing(tmp_path):
         ("", None, "The file is empty"),
         ("source,policy,task,success\n", None, "The file is empty"),
         (
+            "source,policy,task,success,success\nsim,pi05_base,t1,1,0\n",
+            None,
+            "These columns appear twice: success",
+        ),
+        (
             "source,policy,task,success,result\nsim,pi05_base,t1,1,0\n",
             {"result": "success"},
             "These columns appear twice: success",

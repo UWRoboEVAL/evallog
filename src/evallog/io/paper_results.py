@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from evallog.io.aliases import apply_aliases
-from evallog.io.csv_import import ImportResult
+from evallog.io.csv_import import ImportResult, read_csv_as_text
 
 REQUIRED_COLUMNS = ("paper", "policy", "task", "successes", "trials", "source")
 
@@ -106,18 +106,18 @@ def read_paper_results(
         successes and trials are whole numbers.
 
     Raises:
-        ValueError: The file is empty or a required column is missing.
+        ValueError: The file is empty, a column name appears twice, or a
+            required column is missing.
     """
-    try:
-        table = pd.read_csv(path, dtype=str, keep_default_na=False)
-    except pd.errors.EmptyDataError:
-        raise ValueError(f"The file is empty: {path}") from None
-    if table.empty:
-        raise ValueError(f"The file is empty: {path}")
+    table = read_csv_as_text(path)
 
     # "P1, pi0, 45" becomes "P1", "pi0", "45".
     table.columns = table.columns.str.strip()
     table = table.map(str.strip)
+
+    repeated = table.columns[table.columns.duplicated()].tolist()
+    if repeated:
+        raise ValueError(f"These columns appear twice: {', '.join(repeated)}")
 
     missing = [col for col in REQUIRED_COLUMNS if col not in table.columns]
     if missing:

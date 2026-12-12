@@ -119,3 +119,31 @@ def test_import_csv_missing(tmp_path):
                     "sim,pi05_base,1\n")
     with pytest.raises(ValueError, match="The file is missing: task"):
         import_csv(path)
+
+
+@pytest.mark.parametrize(
+    "text, renames, message",
+    [
+        ("", None, "The file is empty"),
+        ("source,policy,task,success\n", None, "The file is empty"),
+        (
+            "source,policy,task,success,result\nsim,pi05_base,t1,1,0\n",
+            {"result": "success"},
+            "These columns appear twice: success",
+        ),
+    ],
+)
+def test_import_csv_bad_file(tmp_path, text, renames, message):
+    """An empty file, or a file with a column twice, is an error."""
+    path = tmp_path / "tmp_trials.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        import_csv(path, renames=renames)
+
+
+def test_import_csv_missing_progress(tmp_path):
+    """With metric="progress", a file without a progress column is an error."""
+    path = tmp_path / "tmp_trials.csv"
+    path.write_text("source,policy,task,success\nsim,pi05_base,libero_10_0,1\n")
+    with pytest.raises(ValueError, match="The file is missing: progress"):
+        import_csv(path, metric="progress")

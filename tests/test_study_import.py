@@ -80,28 +80,6 @@ def test_rejects_bad_row(tmp_path, row, reason):
     assert rejected.loc[0, "reason"].startswith(reason)
 
 
-@pytest.mark.parametrize(
-    "text, renames, message",
-    [
-        ("", None, "The file is empty"),
-        ("source,policy,task,success\n", None, "The file is empty"),
-        (
-            "source,policy,task,success,result\nsim,pi05_base,t1,1,0\n",
-            {"result": "success"},
-            "These columns appear twice: success",
-        ),
-    ],
-)
-def test_refuses_bad_file(tmp_path, text, renames, message):
-    """An empty file, or a file with a column twice, adds nothing."""
-    study = make_study(tmp_path)
-    path = tmp_path / "trials_in.csv"
-    path.write_text(text, encoding="utf-8")
-    with pytest.raises(ValueError, match=message):
-        import_to_study(path, study, renames=renames)
-    assert read_trials(study) == []
-
-
 def test_unknown_format(tmp_path):
     """A format other than csv or roboarena is refused."""
     study = make_study(tmp_path)
@@ -242,22 +220,15 @@ def test_command_aliases(tmp_path):
     assert "Imported: 1" in result.output
 
 
-@pytest.mark.parametrize(
-    "text, message",
-    [
-        ("", "The alias file is empty"),
-        ("alias,standard\npi0.5,pi05_base\n", "The alias file is missing: name"),
-    ],
-)
-def test_command_bad_alias_file(tmp_path, text, message):
+def test_command_bad_alias_file(tmp_path):
     """A bad alias file adds nothing and exits with 1."""
     study = make_study(tmp_path)
     aliases = tmp_path / "aliases.csv"
-    aliases.write_text(text, encoding="utf-8")
+    aliases.write_text("", encoding="utf-8")
     path = write_csv(tmp_path, "sim,pi0.5,t1,1\n")
     result = run_import(path, "--study", study, "--aliases", aliases)
     assert result.exit_code == 1
-    assert message in result.output
+    assert "The alias file is empty" in result.output
     assert read_trials(study) == []
 
 

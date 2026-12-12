@@ -105,6 +105,15 @@ def test_empty_folder(tmp_path):
         read_roboarena(tmp_path, "roboarena")
 
 
+def test_missing_field_is_empty(tmp_path):
+    """A field that a session does not have becomes empty text."""
+    write_bad_session(tmp_path, "policies:\n  A:\n    policy_name: pi0_droid\n")
+    table = read_roboarena(tmp_path, "roboarena")
+    assert table.loc[0, "policy"] == "pi0_droid"
+    assert table.loc[0, "success"] == ""
+    assert table.loc[0, "evaluator"] == ""
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -158,7 +167,7 @@ def test_same_dump_twice(tmp_path):
 
 
 def test_command(tmp_path):
-    """evallog import --format roboarena --task NAME imports a dump."""
+    """The command imports a dump with --format roboarena and --task NAME."""
     study = make_study(tmp_path)
     dump = tmp_path / "dump"
     write_session(dump, "s1", "2025-10-17T09:00:00.000000Z")

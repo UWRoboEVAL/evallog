@@ -13,14 +13,22 @@ import pandas as pd
 
 from evallog.io.aliases import apply_aliases
 
-REQUIRED_COLUMNS = ("source", "policy", "task")
+# schema.py needs success in every row, even when the study compares progress.
+REQUIRED_COLUMNS = ("source", "policy", "task", "success")
 METRICS = ("success", "progress")
 
 RowCheck = Callable[[dict], str | None]
 
 
 def accept_all(row: dict) -> str | None:
-    """Accept every row. This is the default when no row check is given."""
+    """Accept every row. This is the default when no row check is given.
+
+    Args:
+        row: One row, as text. It is not used.
+
+    Returns:
+        Always None, which means the row is valid.
+    """
     return None
 
 
@@ -74,7 +82,7 @@ def check_rows(
     Args:
         table: One row per trial, as text, such as from ``read_trial_csv``.
         metric: The study metric, ``success`` or ``progress``. This column
-            is required.
+            is required, and so are ``REQUIRED_COLUMNS``.
         aliases: Policy aliases, from ``read_aliases``.
         check_row: Returns None for a valid row, or the reason it is invalid.
 
@@ -87,7 +95,9 @@ def check_rows(
     if metric not in METRICS:
         raise ValueError(f"The metric must be success or progress, not {metric!r}")
 
-    needed = (*REQUIRED_COLUMNS, metric)
+    needed = list(REQUIRED_COLUMNS)
+    if metric not in needed:
+        needed.append(metric)
     missing = [col for col in needed if col not in table.columns]
     if missing:
         raise ValueError(f"The file is missing: {', '.join(missing)}")
@@ -115,7 +125,7 @@ def import_csv(
     Args:
         path: The CSV file.
         metric: The study metric, ``success`` or ``progress``. This column
-            is required.
+            is required, and so are ``REQUIRED_COLUMNS``.
         renames: Column renames, such as ``{"result": "success"}``.
         aliases: Policy aliases, from ``read_aliases``.
         check_row: Returns None for a valid row, or the reason it is invalid.

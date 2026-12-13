@@ -62,6 +62,14 @@ Error: the trial was not added:
   - policy 'pi0' is not in this study. Use the baseline pi05_base or one of the policies: pi05_nas50.
 ```
 
+## Data
+
+We use three data sets. [examples/import_data.md](examples/import_data.md) shows how to get each one and import it into a study.
+
+- **LIBERO** (`data/libero_full_trials.csv`): 1,500 trials that we ran in simulation with LeRobot.
+- **RoboArena**: real-robot evaluations, downloaded from [Hugging Face](https://huggingface.co/RoboArena).
+- **Paper results** (`data/paper_results.csv`): success counts typed by hand from papers, to compare with our own.
+
 ## Team
 
 | Name | GitHub |

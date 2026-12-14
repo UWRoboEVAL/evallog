@@ -225,6 +225,7 @@ Trial rules in `schema.py`:
 | `stats/engine.py` | `evaluate_sequence(pairs, *, alpha, delta, max_trials, num_comparisons, correction)` | Checks the inputs, computes alpha / K, maps the differences, calls `betting_cs` and `decide_step` pair by pair, builds the `ComparisonTrajectory` | STA-4, STA-6, STA-7, STA-8 |
 | `stats/__init__.py` | | Exports `evaluate_sequence`, the name `cli.py` looks for | STA-8 |
 | `status.py` | `compute_status(config, trials)` | For each comparison: `extract_paired_trials`, first `max_trials` pairs, `evaluate_sequence`, `status_from_trajectory` | CLI-1, CLI-2 |
+| `status.py` | `interval_reset_pair(trajectory)` | The first pair where the interval widens, which is where the running intersection became empty; nothing if it never widens | CLI-1 |
 | `status.py` | `format_status_table(config, statuses)`, `status_to_json(config, statuses)`, `exit_code(statuses)` | Terminal table, JSON text, exit code | CLI-1, CLI-2 |
 | `cli.py` | `evallog status` | Loads the study with `load_verified_study`, calls `status.py`, prints, exits | CLI-1, CLI-2 |
 
@@ -259,8 +260,8 @@ Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `Pa
 | `max_trials` pairs and no rule held | "inconclusive" at pair `max_trials` | Status, replay, report |
 | Fewer than `max_trials` pairs and no rule held | "keep going"; `stopping_point` `None` | Status, replay, report |
 | No pairs | No steps; "no data"; `stopping_point` `None`; `pairs_used` 0 | Status, replay, report |
-| `evallog status` | One row per comparison: STOP for settled comparisons, the decision, pairs used, interval, and the one-line reason from `format_conclusion`. Then the unpaired and duplicate counts as warnings. Exit code 0, 3 or 4 | User |
-| `evallog status --json` | The same result as JSON on standard output: `study_id`, `alpha`, `num_comparisons`, `per_comparison_alpha`, `exit_code`, and one object per comparison (`policy`, `task`, `decision`, `settled`, `pairs_used`, `stopping_point`, `lower`, `upper`, `unpaired_count`, `duplicate_count`, `reason`) | Script, CI |
+| `evallog status` | One row per comparison: STOP for settled comparisons, the decision, pairs used, interval, and the one-line reason from `format_conclusion`. Then the warnings: the unpaired and duplicate counts, and each comparison whose interval was reset, with the pair where it happened. Exit code 0, 3 or 4 | User |
+| `evallog status --json` | The same result as JSON on standard output: `study_id`, `alpha`, `num_comparisons`, `per_comparison_alpha`, `exit_code`, and one object per comparison (`policy`, `task`, `decision`, `settled`, `pairs_used`, `stopping_point`, `lower`, `upper`, `unpaired_count`, `duplicate_count`, `interval_reset_pair`, `reason`) | Script, CI |
 | Refused: missing or changed study, invalid `trials.csv`, `correction: fdr` | A message that says why; exit code 1. A wrong option: exit code 2 | User, script |
 
 Exit code: 3 if any comparison says "baseline is better"; otherwise 4 if any comparison is "keep going" or "no data"; otherwise 0. "Inconclusive" and "no meaningful difference" count as settled.
@@ -289,7 +290,9 @@ Exit code: 3 if any comparison says "baseline is better"; otherwise 4 if any com
 - `correction: fdr`: refuse with "Correction method 'fdr' is not supported yet; use 'fwer'." Any other value that is not `fwer`: refuse with "Unsupported correction method" and the value (the same messages as `replay.py`).
 - `alpha` or `delta` not above 0 and below 1, `num_comparisons` or `max_trials` not a whole number of 1 or more, or a difference outside −1 to 1 (or NaN): refuse with a `ValueError` that names the value.
 - `decide_step` gets an interval with `lower` above `upper`, or a `lower` or `upper` that is NaN: refuse with a `ValueError` that names the values. Neither can happen when the engine works correctly, so this catches a bug upstream instead of returning a wrong decision or `None` without notice.
-- The running intersection is empty (lower above upper): use that pair's own interval for that step. This happens with probability at most alpha / K.
+- The running intersection is empty (lower above upper): `betting_cs` uses that pair's own interval for that step. Once it is empty it stays empty, so every later step uses its own interval too. At the first such pair the interval widens (the upper limit rises or the lower limit falls), and it never widens otherwise.
+- An empty intersection has two possible causes: chance, with probability at most alpha / K when the mean difference stays the same during the whole study; or a change during the study, for example a new policy version or a changed environment. The pair's own interval is a fallback that keeps the output usable. It is not a conclusion about the data after the change.
+- `evallog status` looks for the first pair where the interval widens and shows a warning that names the comparison and the pair, and asks the user to check. It looks only at the pairs up to the decision, because later pairs are not used; a change after the decision is not detected. In a `ComparisonTrajectory` the reset can only be the deciding pair: while no rule holds, the interval contains 0, and an interval that lies entirely outside it is entirely above 0 or entirely below 0, so a rule holds at that pair. In practice the warning is rare: the interval gets very narrow before the intersection becomes empty, and an interval narrower than `delta` always satisfies a rule, so the comparison has usually stopped earlier.
 - `betting_cs` gets a value outside 0 to 1 (or NaN), or an `alpha` not between 0 and 1: refuse with a `ValueError` that names the value. For no values it returns two empty arrays.
 - Unpaired and duplicate trials are not used; `evallog status` shows their counts as a warning.
 - Missing or changed `study.yaml`: refuse before computing; exit code 1.
@@ -304,6 +307,7 @@ At least one check for each responsibility, plus two for the interfaces.
 | STA-1 to STA-3 | Covered by the replay checks (REP-1); see the replay interface check below | Status uses the same pairs as replay |
 | STA-4 | Differences −1, 0 and +1 | 0, 0.5 and 1 inside; the returned interval is on the difference scale |
 | STA-5 | Fixed inputs and the stored confseq results | Lower and upper match within 1e-6 at every step |
+| STA-5 | 50 values of 0, then 150 values of 1, `alpha` 0.05 | The interval first widens at step 155, where the running intersection becomes empty; from there each step has its own interval |
 | STA-5 | `alpha` 0.05 and `num_comparisons` 20 | The interval is computed at 0.0025 |
 | STA-5 | `correction` `fdr` | Refused |
 | STA-6 | Interval [0.02, 0.08], `delta` 0.10 | "no meaningful difference" (checked before "new policy is better") |
@@ -317,6 +321,7 @@ At least one check for each responsibility, plus two for the interfaces.
 | STA-9 | 1,000 simulated sequences with a known mean | The interval misses the true mean at some step in at most alpha of them, within simulation error |
 | STA-9 | 1,000 simulated studies of two equal policies | A winner is called in at most alpha of them, within simulation error |
 | CLI-1 | 1 settled, 1 "keep going" and 1 "no data" comparison | 3 rows; STOP only on the settled one; each row has its reason |
+| CLI-1 | A comparison whose interval widens at pair 12 | A warning that names the comparison and pair 12; no such warning for the other comparisons |
 | CLI-2 | One comparison says "baseline is better" | Exit code 3; the JSON parses and has one object per comparison |
 | CLI-2 | No "baseline is better", one "keep going" | Exit code 4 |
 | CLI-2 | All settled, one of them "inconclusive" | Exit code 0 |

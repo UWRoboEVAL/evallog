@@ -330,7 +330,7 @@ At least one check for each responsibility, plus two for the interfaces.
 
 **Open questions**
 
-- Abhishek: `steps` stop at the deciding pair. Does the evidence plot work with that?
+- Abhishek: `steps` stop at the deciding pair. Does the evidence plot work with that? **Resolved (yes):** `src/evallog/report/plots.py` plots steps `1..len(steps)`, handles 1-step and multi-step trajectories, and marks `stopping_point` with a `STOP @ N` callout (verified in `tests/test_plots.py`).
 - Should `extract_paired_trials` and the shared types move to `evallog.stats` or a shared module? Not needed before the freeze.
 - Who computes the intervals for paper results (open question in Data import)? No STA responsibility covers it now.
 
@@ -364,7 +364,7 @@ At least one check for each responsibility, plus two for the interfaces.
 What each input provides:
 
 - **Study & trials:** `baseline`, `policies`, `tasks`, `metric`, `alpha`, `delta`, `max_trials`, `correction`, plus trial rows (`timestamp`, `policy`, `task`, `pair_id`, `failure_mode`, metric values) in file order.
-- **Sequential trajectories (`STA-8`):** for each comparison (`policy` vs. `baseline` on `task`), the sequence of `(pair_index, lower, upper, decision)` after every complete pair, `stopping_point`, `final_decision`, and counts of complete, unpaired, and duplicate trials.
+- **Sequential trajectories (`STA-8`):** for each comparison (`policy` vs. `baseline` on `task`), the sequence of `(pair_index, lower, upper, decision)` after every complete pair, `stopping_point`, `decision`, and counts of complete, unpaired, and duplicate trials.
 
 **Outputs**
 
@@ -380,7 +380,7 @@ What each input provides:
 
 | With | Report and dashboard sends | Report and dashboard gets back |
 |---|---|---|
-| User, through CLI (`click`) and Python API | Summaries, `.html` / `.csv` paths, plain-language errors, and exit code | Command options (`--study`, `--order`, `--n-orders`, `--seed`, `--out`) |
+| User, through CLI (`click`) and Python API | Summaries, `.html` / `.csv` paths, plain-language errors, and exit code | CLI options (`--study`, `--sample`, `--order`, `--n-orders`, `--seed`, `--plot`, `--json`, `--out`, `--no-plot`) and Python API (`run_replay`, `replay_study`, `run_report`, `generate_report`) |
 | LIBERO rollouts and logger (`STU-7`, `STU-8`, `LOG-8`) | Study name or path | Verified `study.yaml` settings, comparison list, and trials in file order (or error if missing/tampered) |
 | Statistics engine (`STA-8`) | Ordered complete pairs (for replay) or full study trials + settings (for report) | Per-pair `(pair_index, lower, upper, decision)` sequence, `stopping_point`, `final_decision`, and pair/unpaired/duplicate counts |
 
@@ -409,7 +409,7 @@ At least one check for each responsibility, plus two for the interfaces.
 | REP-2 | A recorded study replayed in original order through `STA-8` | Stopping pair, decision, and undecided comparisons match live `evallog status` (#10) |
 | REP-3 | A 50-pair comparison stopping at pair 18 with the same decision as pair 50, plus an undecided comparison | Agreement is `True` and `32` trials saved for the first; undecided and `0` trials saved for the second |
 | REP-4 | 100 seeded shuffles of `data/libero_full_trials.csv` | Summary reports min/median/max stopping points, undecided count, and agreement rate in `[0, 1]` |
-| REP-5 | Running `evallog replay` (CLI) and `Study(...).replay(...)` (Python API) with the same study and seed | Both return identical stopping points, decisions, and agreement stats; exit code 0 |
+| REP-5 | Running `evallog replay` (CLI) and `run_replay(...)` / `replay_study(...)` (Python API) with the same study and seed | Both return identical stopping points, decisions, and agreement stats; exit code 0 |
 | REP-6 | Replaying the bundled offline example dataset on a machine without network access | Completes in seconds with no extra downloads |
 | REP-7 | A study with 1 settled, 1 `keep going`, and 1 `no data` comparison | Summary table contains all 3 rows with exact pair counts, intervals, and stopping points |
 | REP-8 | A settled comparison at `alpha=0.05` (`metric=success`, `delta=0.10`, `max_trials=100`, `fwer`) | Plain-language one-sentence conclusion names policies, task, decision, and `5%` error rate, alongside the citable method summary |
@@ -423,11 +423,13 @@ At least one check for each responsibility, plus two for the interfaces.
 
 **Open questions**
 
-- What exact return type/fields will Kevin's `STA-8` expose (e.g., sequence of `(pair_index, lower, upper, decision)`, `stopping_point`, `final_decision`, and `pairs_used` / `unpaired_count` / `duplicate_count`)?
-- What Python function/method signature will Hao's `Study` / `TrialStore` provide for loading verified settings and `Trial` records (`STU-8`, `LOG-8`)?
-- For `REP-3` full-data agreement, is the reference decision the final `STA-8` decision over all available pairs, or a fixed-sample test on all pairs?
-- For studies with 20+ comparisons (such as LIBERO-10), should the HTML report embed a small-multiples grid of evidence plots or one overview chart plus per-comparison panels?
-- Should refused `replay` and `report` commands use exit code `1` (program/file error) and `2` (usage/CLI argument error), matching Issue #10?
+- None for the current version (a live Streamlit dashboard and replaying records under alternate study settings are deferred to the Future Version of `design/use_cases.md`).
+- *Settled during implementation:*
+  - `STA-8` contract: `evallog.stats.evaluate_sequence` returns `ComparisonTrajectory(steps: tuple[StepRecord, ...], stopping_point, decision, pairs_used)` from `evallog.replay`, while `extract_paired_trials` provides `unpaired_count` and `duplicate_count`.
+  - Logger contract (`STU-7`, `STU-8`, `LOG-8`): `evallog.study.load_verified_study` verifies `study.yaml.sha256` and returns `(StudyConfig, list[Trial], Path)`.
+  - `REP-3` full-data reference: evaluated sequentially via `STA-8` over all available pairs (`max_trials=max(config.max_trials, len(pairs))`).
+  - Multi-comparison evidence plots (`REP-10`): `src/evallog/report/plots.py` renders a 2-column small-multiples grid (`1` column for 1 comparison) embedded inline as SVG in `report.html`.
+  - CLI exit codes (`REP-5`, `REP-13`): `1` for missing/tampered studies, unsupported `fdr`, or I/O failures; `2` for invalid CLI options or arguments.
 
 ## Interactions: Import Existing Records
 
@@ -476,4 +478,14 @@ How the components work together for Issue #10 Check Comparison Decisions:
 
 ## Preliminary plan
 
-*To be written together once every component section is in.*
+All four components build in layers around three fixed contracts (`Trial` in `src/evallog/schema.py`, `StudyConfig` in `src/evallog/study.py`, and `ComparisonTrajectory` / `SequenceEvaluator` in `src/evallog/replay.py`):
+
+1. **Foundation (`LIBERO rollouts and logger`, Hao):** Implement `schema.py`, `study.py` (`create_study`, `create_from_file`, `load_verified_study` with `study.yaml.sha256` verification), `store.py` (`CsvTrialStore` append-only writes with `fcntl.flock`), `logger.py` (`log_trial`, `check_against_study`, `pair_warnings`), and LIBERO data-generation scripts (`scripts/`).
+2. **Ingestion (`Data import`, Suhang):** Implement `io/aliases.py`, `io/csv_import.py`, `io/roboarena.py`, `io/study_import.py` (duplicate-import tracking via `imports.txt`, `.rejected.csv` output, batch `CsvTrialStore.append_many`), and `io/paper_results.py` (`read_paper_results`, `join_with_trials`).
+3. **Sequential Statistics & Replay (`Statistics engine`, Kevin; `Report and dashboard`, Abhishek):**
+   - `replay.py` defines shared pairing (`extract_paired_trials`) and trajectory (`StepRecord`, `ComparisonTrajectory`, `SequenceEvaluator`) contracts, `original`/`random` replay (`replay_comparison`, `replay_study`), and offline `sample_data/`.
+   - `stats/` (`cs.py`, `decision.py`, `engine.py`) implements `betting_cs` (verified against `confseq` fixtures and simulations), `decide_step`, and `evaluate_sequence`, plus `status.py` (`compute_status`, `format_status_table`, `status_to_json`, exit codes `0`/`3`/`4`).
+4. **Reporting, Plotting & Unified CLI (`Report and dashboard` + shared `cli.py`):**
+   - `report/` (`summary.py`, `plots.py`, `export.py`) computes `ReportData`, Okabe-Ito small-multiples SVG/PNG plots, and atomic self-contained `report.html` + `summary.csv`.
+   - `cli.py` exposes `init`, `add`, `import`, `status`, `replay`, and `report` over a single Click CLI.
+5. **Verification & Deferred Scope:** Automated `pytest` suites (including `@pytest.mark.slow` error-rate simulations) and `ruff check src tests` run in CI on Python 3.12. Future Version items (`correction: fdr` / e-BH, live Streamlit dashboard, trial corrections, and paper-count confidence intervals) remain cleanly decoupled beyond this release.

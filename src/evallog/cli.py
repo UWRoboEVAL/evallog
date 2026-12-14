@@ -219,7 +219,7 @@ def _evaluator_from_ctx(ctx: click.Context) -> SequenceEvaluator | None:
 @click.version_option(package_name="evallog")
 @click.pass_context
 def main(ctx: click.Context) -> None:
-    """Sequential robot policy evaluation replay and reporting."""
+    """Sequential robot policy evaluation: log, check status, replay, and report."""
     ctx.ensure_object(dict)
 
 

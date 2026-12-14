@@ -1,8 +1,8 @@
-"""Command-line interface for evallog: init, add, import, replay and report.
+"""Command-line interface for evallog: init, add, import, replay, report and status.
 
-Implements REP-5, REP-13 and IMP-9 using Click (< 9), keeping business logic
-cleanly separated in ``evallog.study``, ``evallog.io``, ``evallog.replay`` and
-``evallog.report``.
+Implements REP-5, REP-13, IMP-9, CLI-1 and CLI-2 using Click (< 9), keeping
+business logic cleanly separated in ``evallog.study``, ``evallog.io``,
+``evallog.replay``, ``evallog.report`` and ``evallog.status``.
 """
 
 from __future__ import annotations
@@ -29,6 +29,12 @@ from evallog.replay import (
 from evallog.report import ReportFiles, generate_report, status_from_replay
 from evallog.report.plots import write_replay_evidence_plot
 from evallog.schema import SOURCES, Trial
+from evallog.status import (
+    compute_status,
+    exit_code,
+    format_status_table,
+    status_to_json,
+)
 from evallog.store import StoreError
 from evallog.study import (
     StudyConfig,
@@ -364,6 +370,45 @@ def report_command(
 
     click.echo(f"HTML report: {files.html_path}")
     click.echo(f"CSV summary: {files.csv_path}")
+
+
+@main.command("status")
+@click.option(
+    "--study",
+    default=".",
+    show_default=True,
+    help="Path to the study folder containing study.yaml and trials.csv.",
+)
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Print the result as JSON, for scripts and CI.",
+)
+@click.pass_context
+def status_command(ctx: click.Context, study: str, as_json: bool) -> None:
+    """Show, for each comparison, whether it can stop.
+
+    Exit codes: 0 every comparison is settled and none says the baseline is
+    better; 3 a comparison says the baseline is better; 4 a comparison is
+    still open (keep going or no data); 1 the study cannot be read or the
+    statistics engine refused it; 2 bad options. It never writes a file.
+    """
+    try:
+        config, trials, _ = load_verified_study(study)
+        statuses = compute_status(
+            config, trials, evaluate=_evaluator_from_ctx(ctx)
+        )
+    except (StudyError, ValueError, TypeError, OSError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(1)
+        return
+    click.echo(
+        status_to_json(config, statuses)
+        if as_json
+        else format_status_table(config, statuses)
+    )
+    ctx.exit(exit_code(statuses))
 
 
 def _number_or_text(text: str | None, kind: type) -> object:

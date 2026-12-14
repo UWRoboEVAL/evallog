@@ -4,8 +4,7 @@
 
 Course project for CSE 583 (Software Engineering for Data Science), University of Washington, Autumn 2026.
 
-
-## What roboeval solves
+## What evallog solves
 
 evallog tells you, after every trial, whether you can stop evaluating, for each policy and each task, while keeping the chance of a false conclusion below a level you choose (e.g. 5%).
 
@@ -15,8 +14,30 @@ evallog tells you, after every trial, whether you can stop evaluating, for each 
 
 ## Our approach
 
--flowchart
+```mermaid
+flowchart LR
+    Init["evallog init<br/>(fixed study.yaml + .sha256)"]
+    Live["Live trials<br/>evallog add / log_trial"]
+    Bulk["Existing records<br/>evallog import (CSV / RoboArena)"]
+    Store["trials.csv<br/>(append-only CsvTrialStore)"]
+    Stats["Statistics engine<br/>betting_cs + Bonferroni (alpha / K)"]
+    Status["evallog status<br/>STOP / keep going + exit code 0/3/4"]
+    Replay["evallog replay<br/>original or random orders + plot"]
+    Report["evallog report<br/>report.html + summary.csv + SVG"]
 
+    Init --> Live
+    Init --> Bulk
+    Live --> Store
+    Bulk --> Store
+    Store --> Stats
+    Stats --> Status
+    Stats --> Replay
+    Stats --> Report
+```
+
+1. **Lock study rules upfront:** `evallog init` writes `study.yaml` and verifies its SHA-256 fingerprint (`study.yaml.sha256`) on every read.
+2. **Pair and evaluate anytime:** `evallog.stats` computes anytime-valid betting confidence sequences (Waudby-Smith & Ramdas, 2024) on paired differences with study-wide Bonferroni control (`alpha / K`).
+3. **Check live, replay, or publish:** `status`, `replay`, and `report` all call the same statistics engine, keeping undecided and no-data comparisons visible across terminal tables, JSON, colorblind-safe Okabe-Ito plots, CSV, and self-contained HTML reports.
 
 ## Install
 
@@ -26,7 +47,7 @@ conda activate evallog
 pip install --no-deps -e .
 ```
 
-Run the tests with `pytest`.
+Run the tests with `pytest` and lint checks with `ruff check src tests`.
 
 ## Quick start
 
@@ -61,6 +82,46 @@ Error: the trial was not added:
   - success must be 0 or 1, not 'yes'.
   - policy 'pi0' is not in this study. Use the baseline pi05_base or one of the policies: pi05_nas50.
 ```
+
+Check whether any comparison can stop yet (exit code `4` because the comparison is still open, `0` when all are settled without a baseline win, `3` when the baseline wins):
+
+```console
+$ evallog status --study libero-demo
+Study: libero-demo | baseline: pi05_base | metric: success
+Error rate: 0.05 for the study, 0.05 per comparison (1 comparisons, Bonferroni)
+
+      pi05_nas50 | libero_10_0 | keep going | 1 pairs | [-1.000, +1.000]
+      On libero_10_0, pi05_nas50 vs. pi05_base on success is still undecided after 1 pairs at a 5% study error rate; keep collecting trials.
+
+Warnings:
+  pi05_nas50 | libero_10_0: 1 unpaired trial in this comparison (no partner with the same pair_id), not used here
+```
+
+Generate a self-contained HTML report and CSV summary inside `libero-demo/reports/`:
+
+```console
+$ evallog report --study libero-demo
+HTML report: libero-demo/reports/report.html
+CSV summary: libero-demo/reports/summary.csv
+```
+
+Or try an offline replay and report immediately on the bundled LIBERO sample without creating a study first:
+
+```console
+$ evallog replay --sample
+Study: libero-sample | baseline: pi05_base | order: original
+  pi05_nas50 | libero_10_0: baseline is better (stop=41, pairs=41/50, saved=9, agrees=yes)
+  pi05_nas50 | libero_10_3: keep going (stop=undecided, pairs=50/50, saved=0, agrees=yes)
+  pi05_nas50 | libero_10_4: keep going (stop=undecided, pairs=50/50, saved=0, agrees=yes)
+  pi05_noise015 | libero_10_0: keep going (stop=undecided, pairs=50/50, saved=0, agrees=yes)
+  pi05_noise015 | libero_10_3: keep going (stop=undecided, pairs=50/50, saved=0, agrees=yes)
+  pi05_noise015 | libero_10_4: baseline is better (stop=37, pairs=37/50, saved=13, agrees=yes)
+$ evallog report --sample --out sample-reports
+HTML report: sample-reports/report.html
+CSV summary: sample-reports/summary.csv
+```
+
+See [examples/replay_and_report.md](examples/replay_and_report.md) for random-order replay, evidence plots, JSON CI integration, and the Python API.
 
 ## Data
 

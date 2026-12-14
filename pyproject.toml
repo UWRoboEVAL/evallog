@@ -39,3 +39,8 @@ evallog = "evallog.cli:main"
 
 [tool.setuptools.package-data]
 evallog = ["sample_data/*"]
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: simulation checks of the error rate (about 45 seconds); skip with -m 'not slow'",
+]

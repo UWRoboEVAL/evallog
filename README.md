@@ -12,6 +12,16 @@ evallog tells you, after every trial, whether you can stop evaluating, for each 
 - Compare several new policies against one baseline across many tasks.
 - Get a report you can put in a paper: confidence intervals, decisions, and failure modes.
 
+## Who it is for
+
+evallog is for people who compare robot policies and want to run fewer trials:
+
+- **Robot learning researchers** who run trials on a real robot or in simulation and want to stop once the answer is clear.
+- **ML engineers** who test many policy versions and want to run evallog in their scripts or CI.
+- **Paper reviewers** who want to check a paper's results against public data such as RoboArena.
+
+You need basic Python or command-line skills. You don't need to know the statistics behind it.
+
 ## Our approach
 
 ```mermaid
@@ -133,12 +143,26 @@ We use three data sets. [examples/import_data.md](examples/import_data.md) shows
 
 ## Team
 
-| Name | GitHub |
-| --- | --- |
-| Hao Lee | [@Haollll](https://github.com/Haollll) |
-| Abhishek Joshi | [@15abhishek](https://github.com/15abhishek) |
-| Suhang Xu | [@HangSensei](https://github.com/HangSensei) |
-| Chi-Lung (Kevin) Ma | [@Kevinma0215](https://github.com/Kevinma0215) |
+| Name | GitHub | Contributions |
+| --- | --- | --- |
+| Hao Lee | [@Haollll](https://github.com/Haollll) | **LIBERO rollouts and logger.** Wrote the LIBERO run scripts, including the one that adds noise, and ran the 1,500 trials. Built the trial format, study setup and trial logging (`evallog init`, `evallog add`). |
+| Abhishek Joshi | [@15abhishek](https://github.com/15abhishek) | **Report and dashboard.** Built replay, the plots, and the HTML and CSV reports (`evallog replay`, `evallog report`). Set up the `evallog` command-line tool. Added the LIBERO sample data that comes with the package. |
+| Suhang Xu | [@HangSensei](https://github.com/HangSensei) | **Data import.** Built `evallog import` for CSV files and RoboArena data, and added the paper results. Set up packaging and CI. |
+| Chi-Lung (Kevin) Ma | [@Kevinma0215](https://github.com/Kevinma0215) | **Statistics engine.** Built the statistics that decide when a comparison can stop (`evallog status`), and checked the error rate in simulation. |
+
+Everyone also wrote user stories, their part of the component spec, and tests for their own code.
+
+## How we used generative AI
+
+We used AI assistants to:
+
+- **Improve design documents:** clean up the formatting and wording of our user stories and use cases.
+- **Brainstorm:** explore different ways to implement features and check whether they were feasible.
+- **Edit code and documentation:** revise parts of the code, improve formatting, and make documentation clearer and more concise.
+- **Review code:** point out possible problems and suggest improvements.
+- **Debug:** find the causes of bugs and work through technical problems.
+
+Our team was responsible for the system design, implementation decisions, and testing. A team member reviewed all AI-generated content before it was merged.
 
 ## License
 

@@ -123,6 +123,24 @@ CSV summary: sample-reports/summary.csv
 
 See [examples/replay_and_report.md](examples/replay_and_report.md) for random-order replay, evidence plots, JSON CI integration, and the Python API.
 
+## Dashboard
+
+The dashboard shows a study in the browser. It needs Streamlit, which is an optional extra. From the repository folder:
+
+```bash
+pip install -e '.[dashboard]'
+python scripts/make_demo_study.py
+evallog dashboard --study demo
+```
+
+`make_demo_study.py` creates the study `demo` with the first 24 LIBERO pairs of one comparison, which is still "keep going". It prints the next two pairs; log them in the dashboard and the status turns into STOP. Stop the dashboard with Ctrl+C.
+
+- **Log trial:** enter one trial and click Success or Failure. The page shows the new trial ID and any warnings, or every error, and then the status of the task.
+- **Status:** every comparison with its decision, pairs and interval, and the evidence plot of the one you choose.
+- **Trials:** all trials, newest first, with filters and a CSV download.
+
+The dashboard uses the same checks and the same statistics engine as `evallog add` and `evallog status`. It has no login, and Streamlit by default accepts connections from other computers on your network, so run it only on a network you trust.
+
 ## Data
 
 We use three data sets. [examples/import_data.md](examples/import_data.md) shows how to get each one and import it into a study.

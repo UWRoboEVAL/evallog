@@ -22,7 +22,7 @@ This document defines the binding engineering, statistical, accessibility, and d
 - **Atomic artifact writes:** Report HTML, CSV summaries, and standalone SVG/PNG evidence plots are written via temporary files and atomic `os.replace` so failed writes leave no corrupt or partial files.
 - **Read commands stay read-only:** `evallog status` never writes files; `evallog replay` and `evallog report` never modify `study.yaml`, `study.yaml.sha256`, or `trials.csv`.
 - **CLI and Python API parity:** Core logging, import, status, replay, and reporting paths share the same validation and execution logic across CLI commands and Python functions.
-- **Minimal dependencies & offline installation:** Runtime dependencies are kept minimal (`numpy`, `pandas`, `pyyaml`, `scipy`, `matplotlib`, `click<9`) in `pyproject.toml`, managed via Conda (`environment.yaml`, Python 3.12, `conda-forge`) and installable offline with `pip install --no-deps .` alongside bundled `evallog.sample_data`.
+- **Minimal dependencies & offline installation:** Runtime dependencies are kept minimal (`numpy`, `pandas`, `pyyaml`, `scipy`, `matplotlib`, `click<9`) in `pyproject.toml`, managed via Conda (`environment.yaml`, Python 3.12, `conda-forge`) and installable offline with `pip install --no-deps .` alongside bundled `evallog.sample_data`. Streamlit is an optional extra (`evallog[dashboard]`) for the dashboard only; no other module may import it.
 
 ## 4. Engineering Quality & Documentation
 

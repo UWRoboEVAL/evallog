@@ -1,4 +1,6 @@
-"""Command-line interface for evallog: init, add, import, replay, report and status.
+"""Command-line interface for evallog.
+
+Commands: init, add, import, replay, report, status and dashboard.
 
 Implements REP-5, REP-13, IMP-9, CLI-1 and CLI-2 using Click (< 9), keeping
 business logic cleanly separated in ``evallog.study``, ``evallog.io``,
@@ -9,7 +11,10 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +87,9 @@ def _format_replay_summary(summary: StudyReplaySummary) -> str:
     ]
     for item in summary.comparisons:
         if isinstance(item, SingleReplayResult):
-            stop = "undecided" if item.stopping_point is None else str(item.stopping_point)
+            stop = (
+                "undecided" if item.stopping_point is None else str(item.stopping_point)
+            )
             agree = (
                 "n/a"
                 if item.matches_full_data is None
@@ -95,9 +102,7 @@ def _format_replay_summary(summary: StudyReplaySummary) -> str:
             )
         elif isinstance(item, RandomReplayResult):
             if item.available_pairs == 0:
-                lines.append(
-                    f"  {item.policy} | {item.task}: no data (0 pairs)"
-                )
+                lines.append(f"  {item.policy} | {item.task}: no data (0 pairs)")
             else:
                 stop_range = (
                     "none"
@@ -282,18 +287,14 @@ def replay_command(
 ) -> None:
     """Replay recorded trials through the sequential decision rules."""
     if order == "random" and n_orders < 1:
-        raise click.BadParameter(
-            "must be an integer >= 1.", param_hint="'--n-orders'"
-        )
+        raise click.BadParameter("must be an integer >= 1.", param_hint="'--n-orders'")
     if order == "random" and seed < 0:
         raise click.BadParameter(
             "must be a non-negative integer.", param_hint="'--seed'"
         )
     if plot_path is not None:
         if order != "original":
-            raise click.UsageError(
-                "--plot is only supported with --order original."
-            )
+            raise click.UsageError("--plot is only supported with --order original.")
         if plot_path.suffix.lower() not in (".svg", ".png"):
             raise click.BadParameter(
                 "file extension must be .svg or .png.", param_hint="'--plot'"
@@ -396,9 +397,7 @@ def status_command(ctx: click.Context, study: str, as_json: bool) -> None:
     """
     try:
         config, trials, _ = load_verified_study(study)
-        statuses = compute_status(
-            config, trials, evaluate=_evaluator_from_ctx(ctx)
-        )
+        statuses = compute_status(config, trials, evaluate=_evaluator_from_ctx(ctx))
     except (StudyError, ValueError, TypeError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
@@ -432,8 +431,12 @@ def _number_or_text(text: str | None, kind: type) -> object:
 )
 @click.option("--task", "tasks", multiple=True, help="Task. Repeat for more.")
 @click.option("--metric", default=None, help="success or progress [default: success].")
-@click.option("--alpha", default=None, help="Error rate, > 0 and <= 0.20 [default: 0.05].")
-@click.option("--delta", default=None, help="Smallest meaningful difference [default: 0.10].")
+@click.option(
+    "--alpha", default=None, help="Error rate, > 0 and <= 0.20 [default: 0.05]."
+)
+@click.option(
+    "--delta", default=None, help="Smallest meaningful difference [default: 0.10]."
+)
 @click.option(
     "--max-trials",
     default=None,
@@ -548,7 +551,9 @@ def init_command(
     default=None,
     help="Shared by the trials of each policy that form a pair.",
 )
-@click.option("--condition-id", default=None, help="Starting condition, such as init_00.")
+@click.option(
+    "--condition-id", default=None, help="Starting condition, such as init_00."
+)
 @click.option("--failure-mode", default=None, help="Why the trial failed, if it did.")
 @click.option("--evaluator", default=None, help="Who ran or judged the trial.")
 @click.option("--seed", default=None, help="Random seed, a whole number.")
@@ -683,3 +688,40 @@ def import_command(
     click.echo(f"Rejected: {counts.rejected}")
     if counts.rejected_file is not None:
         click.echo(f"Rejected rows and their reasons: {counts.rejected_file}")
+
+
+@main.command("dashboard")
+@click.option(
+    "--study",
+    default=".",
+    show_default=True,
+    help="The study folder, made by evallog init.",
+)
+@click.pass_context
+def dashboard_command(ctx: click.Context, study: str) -> None:
+    """Open the dashboard of a study in the browser (needs Streamlit).
+
+    Stop it with Ctrl+C. Exit code 1 when the study cannot be read or
+    Streamlit is not installed.
+    """
+    try:
+        load_verified_study(study)
+    except (StudyError, OSError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(1)
+        return
+    # Only look for Streamlit, never import it: it is an optional extra.
+    if importlib.util.find_spec("streamlit") is None:
+        click.echo(
+            "Install the dashboard extra: pip install 'evallog[dashboard]'", err=True
+        )
+        ctx.exit(1)
+        return
+
+    app = Path(__file__).with_name("dashboard.py")
+    command = [sys.executable, "-m", "streamlit", "run", str(app)]
+    try:
+        result = subprocess.run([*command, "--", "--study", study], check=False)
+    except KeyboardInterrupt:
+        return
+    ctx.exit(result.returncode)

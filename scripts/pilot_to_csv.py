@@ -14,9 +14,21 @@ from importlib import metadata
 from pathlib import Path
 
 FIELDS = [
-    "trial_id", "study_id", "source", "timestamp", "policy", "task",
-    "success", "progress", "pair_id", "condition_id", "failure_mode",
-    "evaluator", "seed", "machine", "software_version",
+    "trial_id",
+    "study_id",
+    "source",
+    "timestamp",
+    "policy",
+    "task",
+    "success",
+    "progress",
+    "pair_id",
+    "condition_id",
+    "failure_mode",
+    "evaluator",
+    "seed",
+    "machine",
+    "software_version",
 ]
 
 
@@ -67,7 +79,7 @@ def main():
     args = parser.parse_args()
 
     info = json.loads(find_eval_info(args.output_dir).read_text())
-    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     version = lerobot_version()
 
     out = Path(args.trials_csv)
@@ -81,23 +93,25 @@ def main():
             task = task_name or args.task
             ix = ep.get("episode_ix", rows)
             condition = f"init_{ix:02d}" if isinstance(ix, int) else f"init_{ix}"
-            writer.writerow({
-                "trial_id": f"{args.machine}-{args.policy}-{task}-{condition}",
-                "study_id": args.study_id,
-                "source": "sim",
-                "timestamp": now,
-                "policy": args.policy,
-                "task": task,
-                "success": int(bool(ep.get("success", False))),
-                "progress": "",
-                "pair_id": f"{task}-{condition}",
-                "condition_id": condition,
-                "failure_mode": "",
-                "evaluator": "",
-                "seed": ep.get("seed", ""),
-                "machine": args.machine,
-                "software_version": version,
-            })
+            writer.writerow(
+                {
+                    "trial_id": f"{args.machine}-{args.policy}-{task}-{condition}",
+                    "study_id": args.study_id,
+                    "source": "sim",
+                    "timestamp": now,
+                    "policy": args.policy,
+                    "task": task,
+                    "success": int(bool(ep.get("success", False))),
+                    "progress": "",
+                    "pair_id": f"{task}-{condition}",
+                    "condition_id": condition,
+                    "failure_mode": "",
+                    "evaluator": "",
+                    "seed": ep.get("seed", ""),
+                    "machine": args.machine,
+                    "software_version": version,
+                }
+            )
             rows += 1
 
     print(f"Wrote {rows} trials to {out}")

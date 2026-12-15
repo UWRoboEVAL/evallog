@@ -28,6 +28,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.optional-dependencies]
+dashboard = ["streamlit"]
+
 [project.urls]
 Homepage = "https://github.com/UWRoboEVAL/evallog"
 Issues = "https://github.com/UWRoboEVAL/evallog/issues"

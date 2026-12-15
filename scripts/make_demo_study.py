@@ -2,8 +2,8 @@
 
 The study compares pi05_noise015 with pi05_base on libero_10_8, using the
 first 24 pairs of data/libero_full_trials.csv in their original order. That
-comparison stops at pair 26, so logging the next two pairs by hand (in the
-dashboard or with ``evallog add``) turns "keep going" into STOP.
+comparison stops at pair 26, so logging the next two pairs turns "keep going"
+into STOP. The dashboard fills in the fields, so that takes four clicks.
 
 Usage:
     python scripts/make_demo_study.py [--name demo] [--dir .]
@@ -66,15 +66,13 @@ def main() -> None:
 
     print(f"Created {folder} with {PAIRS} pairs.\n")
     print(format_status_table(config, compute_status(config, trials)))
-    print(f"\nLog these {PAIRS_TO_LOG} pairs and the comparison should stop:")
-    _, to_log = read_demo_rows()
-    for row in sorted(to_log, key=lambda row: row["pair_id"]):
-        outcome = "Success" if row["success"] == "1" else "Failure"
-        print(
-            f"  pair ID {row['pair_id']} | condition ID {row['condition_id']} "
-            f"| source {row['source']} | {row['policy']}: {outcome}"
-        )
     print(f"\nOpen the dashboard: evallog dashboard --study {folder}")
+    print("On the Log trial page, click these buttons. The fields fill themselves:")
+    _, to_log = read_demo_rows()
+    for number, row in enumerate(sorted(to_log, key=lambda r: r["pair_id"]), start=1):
+        button = "✓ Success" if row["success"] == "1" else "✗ Failure"
+        print(f"  {number}. {button}   ({row['policy']}, {row['pair_id']})")
+    print("After the last click the status should say STOP.")
 
 
 if __name__ == "__main__":

@@ -133,13 +133,13 @@ python scripts/make_demo_study.py
 evallog dashboard --study demo
 ```
 
-`make_demo_study.py` creates the study `demo` with the first 24 LIBERO pairs of one comparison, which is still "keep going". It prints the next two pairs; log them in the dashboard and the status turns into STOP. Stop the dashboard with Ctrl+C.
+`make_demo_study.py` creates the study `demo` with the first 24 LIBERO pairs of one comparison, which is still "keep going". On the **Log trial** page, click **✓ Success**, **✗ Failure**, **✓ Success**, **✗ Failure**. The fields fill themselves, and after the fourth click the status says STOP. Stop the dashboard with Ctrl+C.
 
-- **Log trial:** enter one trial and click Success or Failure. The page shows the new trial ID and any warnings, or every error, and then the status of the task.
+- **Log trial:** click Success or Failure. The policy, pair ID and condition ID are filled in with the next trial of the pair, or with a new pair, and you can change them. The page shows the new trial ID and any warnings, or every error, and then the status of the task.
 - **Status:** every comparison with its decision, pairs and interval, and the evidence plot of the one you choose.
 - **Trials:** all trials, newest first, with filters and a CSV download.
 
-The dashboard uses the same checks and the same statistics engine as `evallog add` and `evallog status`. It has no login, and Streamlit by default accepts connections from other computers on your network, so run it only on a network you trust.
+The dashboard uses the same checks and the same statistics engine as `evallog add` and `evallog status`. It has no login, so `evallog dashboard` only accepts connections from your own computer.
 
 ## Data
 

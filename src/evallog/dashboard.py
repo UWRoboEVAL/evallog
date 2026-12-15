@@ -17,12 +17,13 @@ functions at the top can be used and tested without it.
 from __future__ import annotations
 
 import argparse
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 
 import pandas as pd
 
-from evallog.logger import LogError, LogResult, log_trial
+from evallog.logger import LogError, log_trial
 from evallog.replay import (
     DECISION_KEEP_GOING,
     DECISION_NO_DATA,
@@ -42,11 +43,59 @@ from evallog.study import StudyConfig, StudyError, load_verified_study
 
 ALL = "All"
 PAGES = ("Log trial", "Status", "Trials")
+FORM_FIELDS = (
+    "policy",
+    "task",
+    "pair_id",
+    "source",
+    "condition_id",
+    "failure_mode",
+    "progress",
+)
+_INIT = re.compile(r"init_([0-9]+)")
 
 
 def policy_choices(config: StudyConfig) -> list[str]:
     """Return the policies to choose from, the baseline first."""
     return [config.baseline, *config.policies]
+
+
+def _init_match(pair_id: str) -> re.Match[str] | None:
+    """Match the part after the last ``-`` if it looks like ``init_07``."""
+    return _INIT.fullmatch(pair_id.rpartition("-")[2])
+
+
+def suggest_next(
+    trials: Sequence[Trial], config: StudyConfig, task: str
+) -> tuple[str, str, str]:
+    """Suggest the next trial to log as ``(pair_id, condition_id, policy)``.
+
+    This only fills in the form; ``log_trial`` still checks what is logged.
+
+    * If a pair on this task misses a policy, suggest that pair and its
+      first missing policy, the baseline first. With several such pairs,
+      take the one logged to most recently.
+    * Otherwise suggest the baseline on a new pair, ``<task>-init_NN``, one
+      above the highest init number in the pair IDs of this task.
+
+    ``condition_id`` is the ``init_NN`` part of the pair ID, or empty.
+    """
+    policies = policy_choices(config)
+    done: dict[str, set[str]] = {}
+    for trial in trials:
+        if trial.task == task and trial.pair_id is not None:
+            # Put the pair last, so the order is that of the latest trial.
+            done[trial.pair_id] = done.pop(trial.pair_id, set()) | {trial.policy}
+
+    for pair_id, seen in reversed(done.items()):
+        missing = [policy for policy in policies if policy not in seen]
+        if missing:
+            match = _init_match(pair_id)
+            return pair_id, match.group() if match else "", missing[0]
+
+    used = [int(match.group(1)) for pair in done if (match := _init_match(pair))]
+    condition_id = f"init_{max(used, default=-1) + 1:02d}"
+    return f"{task}-{condition_id}", condition_id, config.baseline
 
 
 def is_stopped(status: ComparisonStatus) -> bool:
@@ -146,59 +195,99 @@ def _show_status(st, config: StudyConfig, status: ComparisonStatus) -> None:
         st.info(f"**{decision_label(status)}**\n\n**{title}**: {details}")
 
 
-def _log_from_form(st, study_dir: str, row: dict[str, str]) -> LogResult | None:
-    """Log one trial and show its ID and warnings, or every error."""
+def _log_clicked(st, study_dir: str, success: bool) -> None:
+    """Log the trial in the form; keep the messages for the page to show.
+
+    Streamlit calls this on a button click, before it draws the page again.
+    After a successful log the form is filled in for the next trial. After
+    an error the fields stay as they are, so the user can fix them.
+    """
+    state = st.session_state
+    state["last_source"] = state["source"]
+    row = {field: state[field] for field in FORM_FIELDS if field in state}
+    row["success"] = "1" if success else "0"
     try:
         result = log_trial(study_dir, row)
     except LogError as exc:
-        st.error("The trial was not added.")
-        for message in exc.messages:
-            st.error(message)
-        return None
+        messages = ["The trial was not added.", *exc.messages]
+        state["messages"] = [("error", message) for message in messages]
+        return
     except (StudyError, StoreError, OSError) as exc:
-        st.error(f"The trial was not added. {exc}")
-        return None
-    outcome = "success" if result.trial.success else "failure"
-    st.success(
-        f"Added trial {result.trial.trial_id} ({result.trial.policy}, {outcome})"
-    )
-    for warning in result.warnings:
-        st.warning(f"Warning: {warning}")
-    return result
+        state["messages"] = [("error", f"The trial was not added. {exc}")]
+        return
+    trial = result.trial
+    outcome = "success" if trial.success else "failure"
+    added = f"Added trial {trial.trial_id} ({trial.policy}, {outcome})"
+    state["messages"] = [
+        ("success", added),
+        *(("warning", f"Warning: {warning}") for warning in result.warnings),
+    ]
+    state["failure_mode"] = ""
+    if "progress" in state:
+        state["progress"] = ""
+    state["prefill"] = True
+
+
+def _task_changed(st) -> None:
+    """Remember the chosen task and ask for a new suggestion."""
+    st.session_state["last_task"] = st.session_state["task"]
+    st.session_state["prefill"] = True
+
+
+def _prepare_form(st, config: StudyConfig, trials: list[Trial]) -> None:
+    """Fill in the form when the page opens, the task changes or a trial is logged.
+
+    Streamlit forgets the fields of a page that is not shown, so the last
+    task and source are also kept under their own names.
+    """
+    state = st.session_state
+    page_opened = "pair_id" not in state
+    if page_opened:
+        state["task"] = state.get("last_task", config.tasks[0])
+        state["source"] = state.get("last_source", "real")
+    if state.pop("prefill", False) or page_opened:
+        state["pair_id"], state["condition_id"], state["policy"] = suggest_next(
+            trials, config, state["task"]
+        )
 
 
 def _log_page(st, study_dir: str, config: StudyConfig, trials: list[Trial]) -> None:
     """Draw the page that logs one trial and shows the status of its task."""
     st.header("Log trial")
+    _prepare_form(st, config, trials)
     left, right = st.columns(2)
-    row = {
-        "policy": left.selectbox("Policy", policy_choices(config)),
-        "task": right.selectbox("Task", config.tasks),
-    }
+    left.selectbox("Policy", policy_choices(config), key="policy")
+    task = right.selectbox(
+        "Task", config.tasks, key="task", on_change=_task_changed, args=(st,)
+    )
     # In a form, typed text is sent together with the button click. Enter
     # must not submit: it would log a success by accident.
     with st.form("log_trial", enter_to_submit=False):
         left, right = st.columns(2)
-        row["pair_id"] = left.text_input(
-            "Pair ID", help="Use the same one for both trials of a pair."
+        left.text_input(
+            "Pair ID", key="pair_id", help="Use the same one for both trials of a pair."
         )
-        row["source"] = right.selectbox("Source", SOURCES, index=SOURCES.index("real"))
-        row["condition_id"] = left.text_input("Condition ID (optional)")
-        row["failure_mode"] = right.text_input("Failure mode (optional)")
+        right.selectbox("Source", SOURCES, key="source")
+        left.text_input("Condition ID (optional)", key="condition_id")
+        right.text_input("Failure mode (optional)", key="failure_mode")
         if config.metric == "progress":
-            row["progress"] = left.text_input("Progress (0 to 1)")
-        left, right = st.columns(2)
-        success = left.form_submit_button("✓ Success", width="stretch")
-        failure = right.form_submit_button("✗ Failure", width="stretch")
+            left.text_input("Progress (0 to 1)", key="progress")
+        for column, label, success in zip(
+            st.columns(2), ("✓ Success", "✗ Failure"), (True, False)
+        ):
+            column.form_submit_button(
+                label,
+                width="stretch",
+                on_click=_log_clicked,
+                args=(st, study_dir, success),
+            )
 
-    if success or failure:
-        row["success"] = "1" if success else "0"
-        if _log_from_form(st, study_dir, row) is not None:
-            config, trials, _ = load_verified_study(study_dir)
+    for kind, message in st.session_state.pop("messages", []):
+        getattr(st, kind)(message)
 
-    st.subheader(f"Status of {row['task']}")
+    st.subheader(f"Status of {task}")
     for status in compute_status(config, trials):
-        if status.task == row["task"]:
+        if status.task == task:
             _show_status(st, config, status)
 
 

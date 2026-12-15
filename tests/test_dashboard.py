@@ -47,7 +47,7 @@ def open_app(monkeypatch):
     return _open
 
 
-def make_trial(trial_id, minute, policy="base", task="t1"):
+def make_trial(trial_id, minute, policy="base", task="t1", pair_id=None):
     """Build a trial that finished at the given minute."""
     return Trial(
         trial_id=trial_id,
@@ -57,6 +57,7 @@ def make_trial(trial_id, minute, policy="base", task="t1"):
         policy=policy,
         task=task,
         success=1,
+        pair_id=pair_id,
     )
 
 
@@ -85,6 +86,60 @@ def test_policy_choices_puts_baseline_first(study):
 def test_decision_label(decision, label):
     """Every decision has a text label, and settled ones say STOP."""
     assert dashboard.decision_label(ComparisonStatus("p", "t", decision, 5)) == label
+
+
+@pytest.mark.parametrize(
+    ("logged", "expected"),
+    [
+        ([], ("t1-init_00", "init_00", "base")),
+        ([("t1-init_04", "base")], ("t1-init_04", "init_04", "p1")),
+        ([("t1-init_04", "p2")], ("t1-init_04", "init_04", "base")),
+        (
+            [("t1-init_04", "base"), ("t1-init_04", "p1")],
+            ("t1-init_04", "init_04", "p2"),
+        ),
+        (
+            [("t1-init_09", p) for p in ("base", "p1", "p2")]
+            + [("t1-init_02", p) for p in ("p2", "p1", "base")],
+            ("t1-init_10", "init_10", "base"),
+        ),
+        ([("kitchen-7", "base")], ("kitchen-7", "", "p1")),
+        (
+            [("kitchen-7", p) for p in ("base", "p1", "p2")],
+            ("t1-init_00", "init_00", "base"),
+        ),
+        ([(None, "base")], ("t1-init_00", "init_00", "base")),
+    ],
+    ids=[
+        "empty task",
+        "half-done pair",
+        "baseline missing",
+        "last policy missing",
+        "finished pairs",
+        "other pattern, half-done",
+        "other pattern, finished",
+        "no pair_id",
+    ],
+)
+def test_suggest_next(study, logged, expected):
+    """Finish a half-done pair first, then start the next init number."""
+    config, _, _ = load_verified_study(study)
+    trials = [
+        make_trial(f"x{i}", i, policy=policy, pair_id=pair_id)
+        for i, (pair_id, policy) in enumerate(logged)
+    ]
+    trials.append(make_trial("other", 50, task="t2", pair_id="t2-init_30"))
+    assert dashboard.suggest_next(trials, config, "t1") == expected
+
+
+def test_suggest_next_takes_the_latest_half_done_pair(study):
+    """An old unfinished pair does not interrupt the one being logged."""
+    config, _, _ = load_verified_study(study)
+    trials = [
+        make_trial("a", 1, pair_id="t1-init_00"),
+        make_trial("b", 2, pair_id="t1-init_01"),
+    ]
+    assert dashboard.suggest_next(trials, config, "t1")[0] == "t1-init_01"
 
 
 def test_status_rows_and_counts():
@@ -183,7 +238,7 @@ def test_command_runs_streamlit(study, monkeypatch):
     assert result.exit_code == 0
     assert calls == [
         [sys.executable, "-m", "streamlit", "run", dashboard.__file__]
-        + ["--", "--study", str(study)]
+        + ["--server.address", "localhost", "--", "--study", str(study)]
     ]
 
 
@@ -219,6 +274,7 @@ def test_app_pages_render(study, open_app):
 def test_app_logs_a_trial_with_its_warning(study, open_app):
     """The Failure button logs success=0 and shows the missing pair_id warning."""
     app = open_app(study)
+    widget(app.text_input, "Pair ID").set_value("")
     widget(app.button, "✗").click().run()
     _, trials, _ = load_verified_study(study)
     assert [(t.policy, t.success, t.source) for t in trials] == [("base", 0, "real")]
@@ -233,3 +289,63 @@ def test_app_shows_errors_and_writes_nothing(tmp_path, open_app):
     widget(app.button, "✓").click().run()
     assert any("progress is missing" in error.value for error in app.error)
     assert load_verified_study(folder)[1] == []
+
+
+def test_app_demo_needs_only_four_clicks(demo, tmp_path, open_app):
+    """Success, Failure, Success, Failure reaches STOP without typing."""
+    folder = demo.make_demo_study(tmp_path, "demo")
+    app = open_app(folder)
+    for button in "✓✗✓":
+        widget(app.button, button).click().run()
+        assert not app.exception
+        assert "keep going" in app.info[0].value
+    widget(app.button, "✗").click().run()
+    assert any("STOP" in message.value for message in app.success)
+    assert not app.warning
+    _, trials, _ = load_verified_study(folder)
+    _, to_log = demo.read_demo_rows()
+    fields = ("policy", "pair_id", "condition_id")
+    assert [
+        (*(getattr(t, f) for f in fields), str(t.success)) for t in trials[-4:]
+    ] == [
+        (*(row[f] for f in fields), row["success"])
+        for row in sorted(to_log, key=lambda row: row["pair_id"])
+    ]
+
+
+def test_app_keeps_task_source_and_edits(study, open_app):
+    """Task and source survive a log and a page change; edits are logged."""
+    app = open_app(study)
+    widget(app.selectbox, "Task").set_value("t2").run()
+    assert widget(app.text_input, "Pair ID").value == "t2-init_00"
+    widget(app.selectbox, "Policy").set_value("p2").run()
+    assert widget(app.selectbox, "Policy").value == "p2"
+    widget(app.text_input, "Pair ID").set_value("mine")
+    widget(app.selectbox, "Source").set_value("sim")
+    widget(app.text_input, "Failure mode").set_value("slip")
+    widget(app.button, "✗").click().run()
+    _, trials, _ = load_verified_study(study)
+    assert [(t.policy, t.task, t.pair_id, t.source) for t in trials] == [
+        ("p2", "t2", "mine", "sim")
+    ]
+
+    for page in ("Log trial", "Status", "Log trial"):
+        widget(app.sidebar.radio, "Page").set_value(page).run()
+    assert not app.exception
+    assert widget(app.selectbox, "Task").value == "t2"
+    assert widget(app.selectbox, "Source").value == "sim"
+    assert widget(app.selectbox, "Policy").value == "base"
+    assert widget(app.text_input, "Pair ID").value == "mine"
+    assert widget(app.text_input, "Failure mode").value == ""
+
+
+def test_app_keeps_the_fields_after_an_error(tmp_path, open_app):
+    """A rejected trial leaves the typed values in the form."""
+    folder, _, _ = create_study(tmp_path, "s", "b", ["p"], ["t"], metric="progress")
+    app = open_app(folder)
+    widget(app.text_input, "Pair ID").set_value("mine")
+    widget(app.text_input, "Progress").set_value("7")
+    widget(app.button, "✓").click().run()
+    assert app.error
+    assert widget(app.text_input, "Pair ID").value == "mine"
+    assert widget(app.text_input, "Progress").value == "7"

@@ -720,6 +720,8 @@ def dashboard_command(ctx: click.Context, study: str) -> None:
 
     app = Path(__file__).with_name("dashboard.py")
     command = [sys.executable, "-m", "streamlit", "run", str(app)]
+    # The dashboard has no login, so only this computer may connect.
+    command += ["--server.address", "localhost"]
     try:
         result = subprocess.run([*command, "--", "--study", study], check=False)
     except KeyboardInterrupt:

@@ -17,8 +17,14 @@ def study(tmp_path):
 
 
 def row(**overrides):
-    base = {"source": "sim", "policy": "pi05_base", "task": "libero_10_0",
-            "success": "1", "pair_id": "p1", "condition_id": "init_00"}
+    base = {
+        "source": "sim",
+        "policy": "pi05_base",
+        "task": "libero_10_0",
+        "success": "1",
+        "pair_id": "p1",
+        "condition_id": "init_00",
+    }
     return {**base, **overrides}
 
 

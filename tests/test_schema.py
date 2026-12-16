@@ -57,12 +57,15 @@ def test_pattern(valid_row, source):
 
 
 # 4. Edge test
-@pytest.mark.parametrize("progress, expected_valid", [
-    ("0", True),
-    ("1", True),
-    ("-0.01", False),
-    ("1.01", False),
-])
+@pytest.mark.parametrize(
+    "progress, expected_valid",
+    [
+        ("0", True),
+        ("1", True),
+        ("-0.01", False),
+        ("1.01", False),
+    ],
+)
 def test_edge(valid_row, progress, expected_valid):
     """
     author: Haollll

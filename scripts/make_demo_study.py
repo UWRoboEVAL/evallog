@@ -27,7 +27,15 @@ PAIRS_TO_LOG = 2
 
 
 def read_demo_rows() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Return the rows to import and the rows to log by hand, in file order."""
+    """Return the rows to import and the rows to log by hand, in file order.
+
+    Returns:
+        ``(to_import, to_log)``: the rows of the first ``PAIRS`` pairs, and
+        those of the next ``PAIRS_TO_LOG`` pairs.
+
+    Raises:
+        OSError: The data file cannot be read.
+    """
     with DATA_FILE.open(newline="", encoding="utf-8") as handle:
         rows = [
             row
@@ -44,7 +52,24 @@ def read_demo_rows() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
 
 
 def make_demo_study(root: Path, name: str) -> Path:
-    """Create the study folder ``root/name`` with the first pairs in it."""
+    """Create the study folder ``root/name`` with the first pairs in it.
+
+    Args:
+        root: The existing folder to create the study in.
+        name: The study name.
+
+    Returns:
+        The new study folder.
+
+    Raises:
+        StudyError: The name is invalid, ``root`` does not exist, or the study
+            already exists.
+        StoreError: The trials could not be written.
+        OSError: The data file cannot be read, or the folder not written.
+
+    Side effects:
+        Creates the study folder and writes its trials.
+    """
     folder, config, _ = create_study(root, name, BASELINE, [POLICY], [TASK])
     to_import, _ = read_demo_rows()
     CsvTrialStore(folder / TRIALS_FILE, config.study_id).append_many(to_import)
@@ -52,7 +77,12 @@ def make_demo_study(root: Path, name: str) -> Path:
 
 
 def main() -> None:
-    """Create the study, print its status, and say what to log next."""
+    """Create the study, print its status, and say what to log next.
+
+    Side effects:
+        Reads the command line, creates the study folder and prints. Exits with
+        an error message if the study cannot be created.
+    """
     parser = argparse.ArgumentParser(description="Create the demo study.")
     parser.add_argument("--name", default="demo", help="Study name (default: demo).")
     parser.add_argument("--dir", default=".", type=Path, help="Where to create it.")

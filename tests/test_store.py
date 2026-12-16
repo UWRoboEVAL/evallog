@@ -17,21 +17,31 @@ LIBERO_CSV = Path(__file__).resolve().parents[1] / "data" / "libero_full_trials.
 @pytest.fixture
 def store(tmp_path):
     folder, config, _ = create_study(
-        tmp_path, "demo", "pi05_base", ["pi05_nas50", "pi05_noise015"],
+        tmp_path,
+        "demo",
+        "pi05_base",
+        ["pi05_nas50", "pi05_noise015"],
         ["libero_10_0", "libero_10_3", "libero_10_4"],
     )
     return CsvTrialStore(folder / "trials.csv", config.study_id)
 
 
 def row(**overrides):
-    base = {"source": "sim", "policy": "pi05_base", "task": "libero_10_0",
-            "success": "1", "pair_id": "p1"}
+    base = {
+        "source": "sim",
+        "policy": "pi05_base",
+        "task": "libero_10_0",
+        "success": "1",
+        "pair_id": "p1",
+    }
     return {**base, **overrides}
 
 
 def test_append_then_read_all_round_trips(store):
     """Appended trials read back the same, in the same order."""
-    written = store.append_many([row(pair_id=f"p{i}", progress="0.5") for i in range(3)])
+    written = store.append_many(
+        [row(pair_id=f"p{i}", progress="0.5") for i in range(3)]
+    )
     assert store.read_all() == written
     assert [t.pair_id for t in written] == ["p0", "p1", "p2"]
 
@@ -76,9 +86,14 @@ def test_repeated_trial_id_is_refused(store):
 def test_trial_to_row_formats_values():
     """success is 0/1, timestamp is UTC to the second, None is blank."""
     trial = Trial(
-        trial_id="t1", study_id="s", source="sim",
+        trial_id="t1",
+        study_id="s",
+        source="sim",
         timestamp=datetime(2026, 11, 14, 3, 41, 48, 500000, tzinfo=UTC),
-        policy="p", task="t", success=0, progress=0.25,
+        policy="p",
+        task="t",
+        success=0,
+        progress=0.25,
     )
     result = trial_to_row(trial)
     assert result["success"] == "0"

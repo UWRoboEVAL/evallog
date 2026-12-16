@@ -32,12 +32,29 @@ class StoreError(Exception):
     """
 
     def __init__(self, messages: Iterable[str]) -> None:
+        """Store every reason and join them into the error text.
+
+        Args:
+            messages: Every reason, one string each.
+        """
         self.messages: list[str] = list(messages)
         super().__init__("\n".join(self.messages))
 
 
 def load_trials_from_csv(path: str | Path) -> list[Trial]:
-    """Load complete rows from ``trials.csv`` using ``schema.parse_trial``."""
+    """Load complete rows from ``trials.csv`` using ``schema.parse_trial``.
+
+    Args:
+        path: The ``trials.csv`` file.
+
+    Returns:
+        The trials in file order.
+
+    Raises:
+        OSError: The file cannot be read.
+        ValueError: The file has no header, or a row is invalid. The message
+            names the first invalid row.
+    """
     trials: list[Trial] = []
     with Path(path).open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -59,6 +76,12 @@ def trial_to_row(trial: Trial) -> dict[str, str]:
     ``success`` is ``"0"`` or ``"1"``; ``progress`` is ``str(progress)``;
     ``timestamp`` is ISO 8601 in UTC with seconds and ``+00:00``; None is
     ``""``.
+
+    Args:
+        trial: A valid trial.
+
+    Returns:
+        A dict from each column in ``FIELDS`` to its text.
     """
     row: dict[str, str] = {}
     for field in FIELDS:
@@ -73,7 +96,14 @@ def trial_to_row(trial: Trial) -> dict[str, str]:
 
 
 def _text(value: object) -> str | None:
-    """Return a row value as text, or None if it is missing or blank."""
+    """Return a row value as text, or None if it is missing or blank.
+
+    Args:
+        value: A value of a row; any type.
+
+    Returns:
+        The text, with its surrounding spaces kept, or None.
+    """
     if value is None:
         return None
     text = value if isinstance(value, str) else str(value)
@@ -84,16 +114,43 @@ class CsvTrialStore:
     """Append-only access to one study's ``trials.csv``."""
 
     def __init__(self, path: str | Path, study_id: str) -> None:
+        """Remember the file and the study; nothing is opened yet.
+
+        Args:
+            path: The study's ``trials.csv``.
+            study_id: The ID written in every appended row.
+        """
         self.path = Path(path)
         self.study_id = study_id
         self.lock_path = Path(f"{self.path}.lock")
 
     def read_all(self) -> list[Trial]:
-        """Return every trial in file order."""
+        """Return every trial in file order.
+
+        Returns:
+            The trials in file order.
+
+        Raises:
+            OSError: The file cannot be read.
+            ValueError: The file has no header, or a row is invalid.
+        """
         return load_trials_from_csv(self.path)
 
     def append(self, row: Mapping[str, object]) -> Trial:
-        """Append one trial; see ``append_many``."""
+        """Append one trial; see ``append_many``.
+
+        Args:
+            row: One trial; a missing value is None, blank or absent.
+
+        Returns:
+            The appended trial.
+
+        Raises:
+            StoreError: With every problem found. ``trials.csv`` is not changed.
+
+        Side effects:
+            Takes the lock and writes to ``trials.csv``, as ``append_many``.
+        """
         return self.append_many([row])[0]
 
     def append_many(self, rows: Iterable[Mapping[str, object]]) -> list[Trial]:
@@ -106,12 +163,19 @@ class CsvTrialStore:
         ``schema.parse_trial``, and a ``trial_id`` already in the file or
         repeated in the batch is rejected.
 
+        Args:
+            rows: The trials; a missing value is None, blank or absent.
+
         Returns:
             The appended trials, in the order given.
 
         Raises:
             StoreError: With every problem found. ``trials.csv`` is not
                 changed.
+
+        Side effects:
+            Takes an exclusive lock on ``<trials.csv>.lock``, waiting for other
+            writers, and appends the rows to ``trials.csv``.
         """
         rows = list(rows)
         with self._locked():
@@ -150,7 +214,15 @@ class CsvTrialStore:
         return trials
 
     def _fill(self, raw: Mapping[str, object], now: str) -> dict[str, str]:
-        """Return a copy of a row as text, with the store's fields filled in."""
+        """Return a copy of a row as text, with the store's fields filled in.
+
+        Args:
+            raw: One row as given by the caller. It is not changed.
+            now: The timestamp to use if the row has none.
+
+        Returns:
+            The filled row, without its blank values.
+        """
         filled = {
             str(key): text
             for key, value in raw.items()
@@ -164,7 +236,19 @@ class CsvTrialStore:
 
     @contextlib.contextmanager
     def _locked(self) -> Iterator[None]:
-        """Hold an exclusive lock on ``<trials.csv>.lock``."""
+        """Hold an exclusive lock on ``<trials.csv>.lock``.
+
+        Yields:
+            Nothing; the lock is held inside the ``with`` block.
+
+        Raises:
+            ModuleNotFoundError: On Windows, which has no ``fcntl``.
+            OSError: The lock file cannot be opened.
+
+        Side effects:
+            Creates the lock file if needed, waits until no other writer holds
+            the lock, and releases it at the end. The file stays.
+        """
         import fcntl  # Linux and macOS only; see the module docstring.
 
         with open(self.lock_path, "a") as lock:
@@ -175,7 +259,15 @@ class CsvTrialStore:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def _check_file_and_read_ids(self) -> set[str]:
-        """Check that ``trials.csv`` can be appended to; return its trial IDs."""
+        """Check that ``trials.csv`` can be appended to; return its trial IDs.
+
+        Returns:
+            Every ``trial_id`` in the file.
+
+        Raises:
+            StoreError: The file is missing, has another header, or does not end
+                with a newline.
+        """
         if not self.path.is_file():
             raise StoreError([f"{self.path} does not exist."])
         with self.path.open(newline="", encoding="utf-8") as handle:
@@ -198,7 +290,18 @@ class CsvTrialStore:
         return ids
 
     def _write(self, trials: list[Trial]) -> None:
-        """Append rows in one write and fsync; undo a partial write on failure."""
+        """Append rows in one write and fsync; undo a partial write on failure.
+
+        Args:
+            trials: The trials to append, already checked.
+
+        Raises:
+            StoreError: The write failed. The file is back at its old size.
+
+        Side effects:
+            Appends to ``trials.csv`` and forces the data to disk. The caller must
+            hold the lock.
+        """
         buffer = io.StringIO()
         writer = csv.DictWriter(buffer, fieldnames=FIELDS, lineterminator="\n")
         writer.writerows(trial_to_row(trial) for trial in trials)
@@ -213,7 +316,7 @@ class CsvTrialStore:
             try:
                 view = memoryview(data)
                 while view:  # one write; loop only if the OS writes part of it
-                    view = view[os.write(fd, view):]
+                    view = view[os.write(fd, view) :]
                 os.fsync(fd)
             except BaseException as exc:
                 os.ftruncate(fd, original_size)

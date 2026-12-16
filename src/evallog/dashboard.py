@@ -56,12 +56,26 @@ _INIT = re.compile(r"init_([0-9]+)")
 
 
 def policy_choices(config: StudyConfig) -> list[str]:
-    """Return the policies to choose from, the baseline first."""
+    """Return the policies to choose from, the baseline first.
+
+    Args:
+        config: The settings of the study.
+
+    Returns:
+        The baseline, then the policies in study order.
+    """
     return [config.baseline, *config.policies]
 
 
 def _init_match(pair_id: str) -> re.Match[str] | None:
-    """Match the part after the last ``-`` if it looks like ``init_07``."""
+    """Match the part after the last ``-`` if it looks like ``init_07``.
+
+    Args:
+        pair_id: A pair ID, such as ``libero_10_8-init_07``.
+
+    Returns:
+        The match, whose group 1 is the number, or None.
+    """
     return _INIT.fullmatch(pair_id.rpartition("-")[2])
 
 
@@ -79,6 +93,14 @@ def suggest_next(
       above the highest init number in the pair IDs of this task.
 
     ``condition_id`` is the ``init_NN`` part of the pair ID, or empty.
+
+    Args:
+        trials: The trials of the study, in file order.
+        config: The settings of the study.
+        task: The task to log next.
+
+    Returns:
+        ``(pair_id, condition_id, policy)``.
     """
     policies = policy_choices(config)
     done: dict[str, set[str]] = {}
@@ -99,7 +121,14 @@ def suggest_next(
 
 
 def is_stopped(status: ComparisonStatus) -> bool:
-    """Return True if the comparison is settled, as ``evallog status`` says."""
+    """Return True if the comparison is settled, as ``evallog status`` says.
+
+    Args:
+        status: The status of one comparison.
+
+    Returns:
+        False for "keep going" and "no data"; True otherwise.
+    """
     return status.decision not in OPEN_DECISIONS
 
 
@@ -108,18 +137,38 @@ def decision_label(status: ComparisonStatus) -> str:
 
     The ``[-]`` prefixes are the ones used in the evidence plots, so the
     meaning never depends on color alone (REP-10).
+
+    Args:
+        status: The status of one comparison.
+
+    Returns:
+        The label; a settled decision starts with ``STOP:``.
     """
     label = f"{_DECISION_STYLES[status.decision].prefix} {status.decision}"
     return f"STOP: {label}" if is_stopped(status) else label
 
 
 def format_interval(status: ComparisonStatus) -> str:
-    """Return the interval as ``evallog status`` prints it."""
+    """Return the interval as ``evallog status`` prints it.
+
+    Args:
+        status: The status of one comparison.
+
+    Returns:
+        Text such as ``[-0.100, +0.200]``, or ``no interval``.
+    """
     return _interval_cell(status.lower, status.upper)
 
 
 def status_rows(statuses: Sequence[ComparisonStatus]) -> list[dict[str, object]]:
-    """Return one table row per comparison, in study order."""
+    """Return one table row per comparison, in study order.
+
+    Args:
+        statuses: The statuses from ``compute_status``.
+
+    Returns:
+        Rows with the keys policy, task, decision, pairs and interval.
+    """
     return [
         {
             "policy": status.policy,
@@ -133,7 +182,14 @@ def status_rows(statuses: Sequence[ComparisonStatus]) -> list[dict[str, object]]
 
 
 def decision_counts(statuses: Sequence[ComparisonStatus]) -> dict[str, int]:
-    """Count the stopped, keep going and no data comparisons."""
+    """Count the stopped, keep going and no data comparisons.
+
+    Args:
+        statuses: The statuses from ``compute_status``.
+
+    Returns:
+        The counts under ``Stopped``, ``Keep going`` and ``No data``.
+    """
     decisions = [status.decision for status in statuses]
     return {
         "Stopped": sum(is_stopped(status) for status in statuses),
@@ -143,7 +199,14 @@ def decision_counts(statuses: Sequence[ComparisonStatus]) -> dict[str, int]:
 
 
 def status_warnings(statuses: Sequence[ComparisonStatus]) -> list[str]:
-    """Return the warnings that ``evallog status`` prints, one string each."""
+    """Return the warnings that ``evallog status`` prints, one string each.
+
+    Args:
+        statuses: The statuses from ``compute_status``.
+
+    Returns:
+        The warnings, each starting with its policy and task.
+    """
     return [
         f"{status.policy} | {status.task}: {message}"
         for status in statuses
@@ -158,6 +221,14 @@ def trial_rows(
 
     Trials with the same time are in reverse file order. ``ALL`` turns a
     filter off.
+
+    Args:
+        trials: The trials of the study, in file order.
+        policy: Keep only this policy, or ``ALL``.
+        task: Keep only this task, or ``ALL``.
+
+    Returns:
+        One dict per trial, with the columns of ``trials.csv``.
     """
     return [
         trial_to_row(trial)
@@ -167,7 +238,14 @@ def trial_rows(
 
 
 def rows_to_csv(rows: Sequence[dict[str, str]]) -> str:
-    """Return rows as CSV text with the ``trials.csv`` header."""
+    """Return rows as CSV text with the ``trials.csv`` header.
+
+    Args:
+        rows: The rows from ``trial_rows``.
+
+    Returns:
+        The CSV text; only the header if there are no rows.
+    """
     return pd.DataFrame(rows, columns=list(FIELDS)).to_csv(index=False)
 
 
@@ -177,13 +255,29 @@ def comparison_plot(config: StudyConfig, status: ComparisonStatus) -> bytes:
     ``report.plots`` draws one panel per comparison of the settings it
     gets, so it gets settings with only this comparison. They are used only
     for drawing; the interval and the decision come from ``status``.
+
+    Args:
+        config: The settings of the study.
+        status: The status of the comparison to draw.
+
+    Returns:
+        The bytes of the PNG image.
     """
     only_this = replace(config, policies=(status.policy,), tasks=(status.task,))
     return render_evidence_plot_png(only_this, [status])
 
 
 def _show_status(st, config: StudyConfig, status: ComparisonStatus) -> None:
-    """Draw the status of one comparison; a STOP gets a large heading."""
+    """Draw the status of one comparison; a STOP gets a large heading.
+
+    Args:
+        st: The streamlit module.
+        config: The settings of the study.
+        status: The status to draw.
+
+    Side effects:
+        Draws on the page.
+    """
     title = f"{status.policy} vs {config.baseline} on {status.task}"
     details = f"{status.pairs_used} pairs used, interval {format_interval(status)}"
     conclusion = format_conclusion(config, status)
@@ -201,6 +295,15 @@ def _log_clicked(st, study_dir: str, success: bool) -> None:
     Streamlit calls this on a button click, before it draws the page again.
     After a successful log the form is filled in for the next trial. After
     an error the fields stay as they are, so the user can fix them.
+
+    Args:
+        st: The streamlit module.
+        study_dir: The study folder.
+        success: True for the Success button, False for Failure.
+
+    Side effects:
+        Writes one trial to the study if it is valid, and changes the session
+        state.
     """
     state = st.session_state
     state["last_source"] = state["source"]
@@ -229,7 +332,14 @@ def _log_clicked(st, study_dir: str, success: bool) -> None:
 
 
 def _task_changed(st) -> None:
-    """Remember the chosen task and ask for a new suggestion."""
+    """Remember the chosen task and ask for a new suggestion.
+
+    Args:
+        st: The streamlit module.
+
+    Side effects:
+        Changes the session state.
+    """
     st.session_state["last_task"] = st.session_state["task"]
     st.session_state["prefill"] = True
 
@@ -239,6 +349,14 @@ def _prepare_form(st, config: StudyConfig, trials: list[Trial]) -> None:
 
     Streamlit forgets the fields of a page that is not shown, so the last
     task and source are also kept under their own names.
+
+    Args:
+        st: The streamlit module.
+        config: The settings of the study.
+        trials: The trials of the study, in file order.
+
+    Side effects:
+        Sets the form fields in the session state.
     """
     state = st.session_state
     page_opened = "pair_id" not in state
@@ -252,7 +370,17 @@ def _prepare_form(st, config: StudyConfig, trials: list[Trial]) -> None:
 
 
 def _log_page(st, study_dir: str, config: StudyConfig, trials: list[Trial]) -> None:
-    """Draw the page that logs one trial and shows the status of its task."""
+    """Draw the page that logs one trial and shows the status of its task.
+
+    Args:
+        st: The streamlit module.
+        study_dir: The study folder.
+        config: The settings of the study.
+        trials: The trials of the study, in file order.
+
+    Side effects:
+        Draws on the page and clears the messages it has shown.
+    """
     st.header("Log trial")
     _prepare_form(st, config, trials)
     left, right = st.columns(2)
@@ -292,7 +420,16 @@ def _log_page(st, study_dir: str, config: StudyConfig, trials: list[Trial]) -> N
 
 
 def _status_page(st, config: StudyConfig, trials: list[Trial]) -> None:
-    """Draw the page with every comparison and one evidence plot."""
+    """Draw the page with every comparison and one evidence plot.
+
+    Args:
+        st: The streamlit module.
+        config: The settings of the study.
+        trials: The trials of the study.
+
+    Side effects:
+        Draws on the page.
+    """
     st.header("Status")
     statuses = compute_status(config, trials)
     counts = decision_counts(statuses)
@@ -315,7 +452,16 @@ def _status_page(st, config: StudyConfig, trials: list[Trial]) -> None:
 
 
 def _trials_page(st, config: StudyConfig, trials: list[Trial]) -> None:
-    """Draw the page with the trial table, its filters and the download."""
+    """Draw the page with the trial table, its filters and the download.
+
+    Args:
+        st: The streamlit module.
+        config: The settings of the study.
+        trials: The trials of the study, in file order.
+
+    Side effects:
+        Draws on the page.
+    """
     st.header("Trials")
     left, right = st.columns(2)
     policy = left.selectbox("Policy", [ALL, *policy_choices(config)])
@@ -332,7 +478,18 @@ def _trials_page(st, config: StudyConfig, trials: list[Trial]) -> None:
 
 
 def _sidebar(st, config: StudyConfig) -> str:
-    """Draw the study settings and return the chosen page."""
+    """Draw the study settings and return the chosen page.
+
+    Args:
+        st: The streamlit module.
+        config: The settings of the study.
+
+    Returns:
+        The chosen page, one of ``PAGES``.
+
+    Side effects:
+        Draws in the sidebar.
+    """
     summary = build_method_summary(config)
     side = st.sidebar
     side.title(config.study_id)
@@ -348,7 +505,14 @@ def _sidebar(st, config: StudyConfig) -> str:
 
 
 def main() -> None:
-    """Draw the app for the study folder given as ``--study``."""
+    """Draw the app for the study folder given as ``--study``.
+
+    Streamlit runs this again after every click. A study that cannot be loaded
+    is shown as an error on the page.
+
+    Side effects:
+        Reads the command line and draws the page.
+    """
     import streamlit as st
 
     parser = argparse.ArgumentParser(description="evallog dashboard")

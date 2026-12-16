@@ -254,6 +254,10 @@ def _parse_fields(
     This is the shared work behind ``find_problems`` and ``parse_trial``,
     so both always apply the same rules.
 
+    Args:
+        row: One row, all values strings.
+        complete: False if the fields in ``FILLED_BY_STORE`` may be missing.
+
     Returns:
         ``(values, problems)``. ``values`` maps each field in ``FIELDS`` to
         its converted value, or None if it is missing or invalid; when
@@ -295,6 +299,13 @@ def _value(row: dict[str, str], field: str) -> str | None:
     Returns None if the key is absent, its value is None, or the value is
     empty or only spaces.
 
+    Args:
+        row: One row, all values strings.
+        field: The column to read.
+
+    Returns:
+        The text without surrounding spaces, or None.
+
     Examples:
         >>> _value({"pair_id": " p1 "}, "pair_id")
         'p1'
@@ -312,6 +323,9 @@ def _value(row: dict[str, str], field: str) -> str | None:
 
 def _parse_source(text: str) -> tuple[str | None, Problem | None]:
     """Check that the source is one of ``SOURCES`` (exact, lower case).
+
+    Args:
+        text: The value from the row, not blank.
 
     Returns:
         ``(source, None)`` if valid, else ``(None, error)``.
@@ -334,6 +348,9 @@ def _parse_timestamp(text: str) -> tuple[datetime | None, Problem | None]:
 
     A time without a time zone is an error, because the moment it names is
     unknown. ``Z`` counts as UTC.
+
+    Args:
+        text: The value from the row, not blank.
 
     Returns:
         ``(timestamp, None)`` if valid, else ``(None, error)``.
@@ -372,6 +389,9 @@ def _parse_success(text: str) -> tuple[int | None, Problem | None]:
 
     ``"1.0"``, ``"true"`` and ``"yes"`` are errors.
 
+    Args:
+        text: The value from the row, not blank.
+
     Returns:
         ``(0 or 1, None)`` if valid, else ``(None, error)``.
 
@@ -391,6 +411,9 @@ def _parse_progress(text: str) -> tuple[float | None, Problem | None]:
     """Parse progress, which must be a finite number from 0 to 1, inclusive.
 
     ``"nan"`` and ``"inf"`` are errors, even though ``float`` accepts them.
+
+    Args:
+        text: The value from the row, not blank.
 
     Returns:
         ``(progress, None)`` if valid, else ``(None, error)``.
@@ -421,6 +444,9 @@ def _parse_progress(text: str) -> tuple[float | None, Problem | None]:
 
 def _parse_seed(text: str) -> tuple[int | None, Problem | None]:
     """Parse seed, which must be a whole number.
+
+    Args:
+        text: The value from the row, not blank.
 
     Returns:
         ``(seed, None)`` if valid, else ``(None, error)``.

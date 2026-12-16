@@ -26,7 +26,22 @@ NOISE_DIMS = int(os.environ.get("NOISE_DIMS", "6"))
 
 
 def add_noise(action, rng, std=NOISE_STD, dims=NOISE_DIMS):
-    """Return a copy of a (batch, action_dim) action with noise on the first dims."""
+    """Return a copy of a (batch, action_dim) action with noise on the first dims.
+
+    The noisy dimensions are clipped to [-1, 1]; the others are not changed.
+
+    Args:
+        action: The actions, an array of shape (batch, action_dim).
+        rng: The NumPy random generator to draw the noise from.
+        std: The standard deviation of the noise.
+        dims: How many leading dimensions get noise.
+
+    Returns:
+        A new array with the same shape and dtype as ``action``.
+
+    Side effects:
+        Advances ``rng``.
+    """
     noisy = np.array(action, dtype=np.float64, copy=True)
     noisy[:, :dims] += rng.normal(0.0, std, size=noisy[:, :dims].shape)
     noisy[:, :dims] = np.clip(noisy[:, :dims], -1.0, 1.0)
@@ -34,15 +49,48 @@ def add_noise(action, rng, std=NOISE_STD, dims=NOISE_DIMS):
 
 
 def wrap_rollout(original_rollout):
-    """Wrap LeRobot's rollout so env.step receives noisy actions."""
+    """Wrap LeRobot's rollout so env.step receives noisy actions.
+
+    Each call of the wrapped rollout counts as one episode and gets its own
+    generator, seeded with ``NOISE_SEED`` and the episode number.
+
+    Args:
+        original_rollout: LeRobot's rollout function; its first argument is
+            the environment.
+
+    Returns:
+        A function with the same arguments and result as ``original_rollout``.
+    """
     counter = {"episode": 0}
 
     def noisy_rollout(env, *args, **kwargs):
+        """Run one rollout with noise added to every action.
+
+        Args:
+            env: The environment.
+            *args: Passed on to the original rollout.
+            **kwargs: Passed on to the original rollout.
+
+        Returns:
+            The result of the original rollout.
+
+        Side effects:
+            Replaces ``env.step`` during the rollout and puts it back afterwards,
+            also after an error.
+        """
         rng = np.random.default_rng([NOISE_SEED, counter["episode"]])
         counter["episode"] += 1
         original_step = env.step
 
         def step(action):
+            """Step the environment with a noisy copy of the action.
+
+            Args:
+                action: The action chosen by the policy.
+
+            Returns:
+                The result of the original ``env.step``.
+            """
             return original_step(add_noise(action, rng))
 
         env.step = step
@@ -55,9 +103,18 @@ def wrap_rollout(original_rollout):
 
 
 def main():
+    """Run ``lerobot-eval`` with its rollout replaced by the noisy one.
+
+    Side effects:
+        Prints the noise settings, replaces ``lerobot_eval.rollout`` and runs
+        the evaluation, which reads the command line and writes its output.
+    """
     from lerobot.scripts import lerobot_eval
 
-    print(f"[eval_with_noise] std={NOISE_STD} seed={NOISE_SEED} dims={NOISE_DIMS}", flush=True)
+    print(
+        f"[eval_with_noise] std={NOISE_STD} seed={NOISE_SEED} dims={NOISE_DIMS}",
+        flush=True,
+    )
     lerobot_eval.rollout = wrap_rollout(lerobot_eval.rollout)
     lerobot_eval.main()
 

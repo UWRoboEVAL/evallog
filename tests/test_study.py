@@ -54,8 +54,16 @@ def test_invalid_settings_report_every_problem_and_create_nothing(tmp_path):
     """All problems come back at once and no folder is made."""
     with pytest.raises(StudyError) as info:
         create_study(
-            tmp_path, "bad name", "a", ["a", "b", "b"], [], alpha=0.21, delta=1,
-            max_trials=2.5, metric="speed", correction="bonf",
+            tmp_path,
+            "bad name",
+            "a",
+            ["a", "b", "b"],
+            [],
+            alpha=0.21,
+            delta=1,
+            max_trials=2.5,
+            metric="speed",
+            correction="bonf",
         )
     assert len(info.value.problems) == 9
     assert list(tmp_path.iterdir()) == []
@@ -115,8 +123,19 @@ def test_create_from_file_copies_settings(study, tmp_path):
 def test_cli_init_exit_codes(tmp_path):
     """evallog init exits 0 when created, 2 for bad settings, 1 if it exists."""
     runner = CliRunner()
-    args = ["init", "--dir", str(tmp_path), "--name", "demo", "--baseline", "b",
-            "--policy", "p", "--task", "t"]
+    args = [
+        "init",
+        "--dir",
+        str(tmp_path),
+        "--name",
+        "demo",
+        "--baseline",
+        "b",
+        "--policy",
+        "p",
+        "--task",
+        "t",
+    ]
     created = runner.invoke(main, args)
     assert created.exit_code == 0
     assert "Comparisons: 1" in created.output

@@ -41,12 +41,25 @@ class LogError(Exception):
     """
 
     def __init__(self, messages: Iterable[str]) -> None:
+        """Store every problem and join them into the error text.
+
+        Args:
+            messages: Every problem with the trial, one string each.
+        """
         self.messages: list[str] = list(messages)
         super().__init__("\n".join(self.messages))
 
 
 def _text(row: Mapping[str, object], field: str) -> str | None:
-    """Return a field as stripped text, or None if it is missing or blank."""
+    """Return a field as stripped text, or None if it is missing or blank.
+
+    Args:
+        row: One trial.
+        field: The column to read.
+
+    Returns:
+        The text without surrounding spaces, or None.
+    """
     value = row.get(field)
     if value is None:
         return None
@@ -63,6 +76,13 @@ def check_against_study(row: Mapping[str, object], config: StudyConfig) -> list[
 
     A missing policy or task is not reported here; ``schema.find_problems``
     already reports it. Each message says what is allowed.
+
+    Args:
+        row: One trial. Values may be text or numbers.
+        config: The settings of the study.
+
+    Returns:
+        One message per problem; an empty list if the trial fits.
     """
     problems: list[str] = []
 
@@ -99,6 +119,13 @@ def pair_warnings(trial: Trial, existing: list[Trial]) -> list[str]:
       repeat; the Statistics engine uses the first one.
     * LOG-6: a trial of another policy in this pair has a different
       ``condition_id``. The same policy's own repeats are covered by LOG-5.
+
+    Args:
+        trial: The new trial.
+        existing: The trials that were in the study before it.
+
+    Returns:
+        At most two messages: the repeat, then the mismatched conditions.
     """
     if trial.pair_id is None:
         return []
@@ -159,6 +186,10 @@ def log_trial(study_dir: str | Path, row: Mapping[str, object]) -> LogResult:
         LogError: The trial is invalid; ``messages`` holds every problem.
         StoreError: The trial could not be written (for example, its
             ``trial_id`` is already in the study).
+
+    Side effects:
+        Takes the lock of ``trials.csv`` and appends one row. Nothing is
+        written when an error is raised.
     """
     config, existing, root = load_verified_study(study_dir)
 

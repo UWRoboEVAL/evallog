@@ -56,30 +56,40 @@ _SAMPLE_SUBDIR = "sample_data"
 
 
 def _validate_supported_correction(correction: str) -> None:
-    """Ensure the study's multiple-comparison correction is supported."""
+    """Ensure the study's multiple-comparison correction method is supported.
+
+    Args:
+        correction: Multiple-comparison correction name from ``StudyConfig``.
+
+    Raises:
+        ValueError: If ``correction`` is ``"fdr"`` (not yet supported) or any
+            value other than ``"fwer"``.
+    """
     if correction == "fdr":
-        raise ValueError(
-            "Correction method 'fdr' is not supported yet; use 'fwer'."
-        )
+        raise ValueError("Correction method 'fdr' is not supported yet; use 'fwer'.")
     if correction != "fwer":
         raise ValueError(f"Unsupported correction method: {correction!r}.")
 
 
 def _validate_replay_options(order: str, n_orders: int, seed: int | None) -> None:
-    """Validate replay ordering mode, shuffle count, and RNG seed."""
+    """Validate replay ordering mode, shuffle count, and RNG seed.
+
+    Args:
+        order: Replay ordering mode (``"original"`` or ``"random"``).
+        n_orders: Number of random shuffles (must be ``>= 1`` for random).
+        seed: Non-negative integer seed required when ``order == "random"``.
+
+    Raises:
+        ValueError: If ``order`` is unknown or ``n_orders``/``seed`` are not
+            valid plain integers in their allowed ranges.
+    """
     if order not in ORDERS:
-        raise ValueError(
-            f"order must be 'original' or 'random', not {order!r}."
-        )
+        raise ValueError(f"order must be 'original' or 'random', not {order!r}.")
     if order == "random":
         if not _is_plain_int(n_orders) or n_orders < 1:
-            raise ValueError(
-                f"n_orders must be an integer >= 1, not {n_orders!r}."
-            )
+            raise ValueError(f"n_orders must be an integer >= 1, not {n_orders!r}.")
         if not _is_plain_int(seed) or seed < 0:
-            raise ValueError(
-                f"seed must be a non-negative integer, not {seed!r}."
-            )
+            raise ValueError(f"seed must be a non-negative integer, not {seed!r}.")
 
 
 @dataclass(frozen=True)
@@ -138,7 +148,20 @@ class SequenceEvaluator(Protocol):
         num_comparisons: int,
         correction: str,
     ) -> ComparisonTrajectory:
-        """Evaluate ``pairs`` sequentially and return intervals and decision."""
+        """Evaluate ordered pairs sequentially and return intervals and a decision.
+
+        Args:
+            pairs: Complete ``PairedTrial`` sequence in evaluation order.
+            alpha: Study-wide error rate in ``(0, 1)``.
+            delta: Equivalence margin in ``(0, 1)``.
+            max_trials: Maximum pairs evaluated before stopping as inconclusive.
+            num_comparisons: Total number of comparisons ``K`` in the study.
+            correction: Multiple-comparison control method (``"fwer"``).
+
+        Returns:
+            ``ComparisonTrajectory`` recording per-step bounds, decision, and
+            stopping point.
+        """
 
 
 @dataclass(frozen=True)
@@ -210,12 +233,31 @@ class StudyReplaySummary:
 
 
 def order_trials_chronologically(trials: Iterable[Trial]) -> list[Trial]:
-    """Return trials sorted stably by ``timestamp``, preserving file order on ties."""
+    """Return trials sorted stably by ``timestamp``, preserving file order on ties.
+
+    Args:
+        trials: Recorded ``Trial`` objects in file order.
+
+    Returns:
+        New list of ``Trial`` objects ordered chronologically by
+        ``trial.timestamp`` without mutating the input iterable.
+    """
     return sorted(trials, key=lambda trial: trial.timestamp)
 
 
 def _trial_outcome(trial: Trial, metric: str) -> float:
-    """Extract the numeric study metric outcome from a trial."""
+    """Extract the numeric study metric outcome from a single trial.
+
+    Args:
+        trial: Recorded ``Trial`` instance.
+        metric: Study metric name, either ``"success"`` or ``"progress"``.
+
+    Returns:
+        Metric outcome converted to ``float``.
+
+    Raises:
+        ValueError: If the requested metric field on ``trial`` is ``None``.
+    """
     value = trial.success if metric == "success" else trial.progress
     if value is None:
         raise ValueError(
@@ -235,10 +277,26 @@ def extract_paired_trials(
 ) -> PairExtraction:
     """Pair baseline and policy trials on ``task`` by ``pair_id`` (STA-2, STA-3).
 
-    When ``sort_by_timestamp`` is True, trials are first stably sorted by
+    When ``sort_by_timestamp`` is ``True``, trials are first stably sorted by
     ``timestamp`` so equal timestamps keep their file order. Duplicate trials for
     the same ``(policy, pair_id)`` are ignored after the first and counted.
     Pairs are emitted in the order their second partner arrives.
+
+    Args:
+        trials: Recorded ``Trial`` records in file order.
+        baseline: Baseline policy name.
+        policy: Candidate policy name compared against ``baseline``.
+        task: Task name to filter trials on.
+        metric: Outcome metric (``"success"`` or ``"progress"``).
+        sort_by_timestamp: Whether to sort stably by ``timestamp`` before
+            pairing; when ``False``, uses raw input order.
+
+    Returns:
+        ``PairExtraction`` holding ordered ``PairedTrial`` objects alongside
+        ``unpaired_count`` and ``duplicate_count`` diagnostics.
+
+    Raises:
+        ValueError: If ``metric`` is invalid or a paired trial lacks the metric.
     """
     if metric not in METRICS:
         raise ValueError(f"metric must be 'success' or 'progress', not {metric!r}.")
@@ -302,7 +360,20 @@ def generate_pair_shuffles(
     n_orders: int,
     seed: int,
 ) -> list[tuple[PairedTrial, ...]]:
-    """Generate ``n_orders`` deterministic shuffles of complete pairs."""
+    """Generate ``n_orders`` deterministic shuffles of complete pairs.
+
+    Args:
+        pairs: Complete ``PairedTrial`` sequence to permute.
+        n_orders: Number of random permutations to generate (``>= 1``).
+        seed: Non-negative RNG seed for ``numpy.random.default_rng``.
+
+    Returns:
+        List of ``n_orders`` tuples, each containing a permutation of ``pairs``
+        (or empty tuples when ``pairs`` is empty).
+
+    Raises:
+        ValueError: If ``n_orders < 1`` or ``seed < 0`` (or not plain ints).
+    """
     _validate_replay_options("random", n_orders, seed)
     if not pairs:
         return [() for _ in range(n_orders)]
@@ -310,8 +381,7 @@ def generate_pair_shuffles(
     rng = np.random.default_rng(seed)
     n_pairs = len(pairs)
     return [
-        tuple(pairs[idx] for idx in rng.permutation(n_pairs))
-        for _ in range(n_orders)
+        tuple(pairs[idx] for idx in rng.permutation(n_pairs)) for _ in range(n_orders)
     ]
 
 
@@ -320,14 +390,36 @@ def compute_trials_saved(
     stopping_point: int | None,
     available_pairs: int,
 ) -> int:
-    """Compute hypothetical trials saved relative to ``available_pairs``."""
+    """Compute hypothetical trials saved relative to ``available_pairs``.
+
+    Args:
+        decision: Final decision string returned for the sequence.
+        stopping_point: 1-based pair index where a decision occurred, or ``None``.
+        available_pairs: Total number of complete pairs available in the study.
+
+    Returns:
+        Non-negative integer ``available_pairs - stopping_point`` for conclusive
+        decisions, or ``0`` when undecided or ``stopping_point`` is ``None``.
+    """
     if decision not in CONCLUSIVE_DECISIONS or stopping_point is None:
         return 0
     return max(0, available_pairs - stopping_point)
 
 
 def _normalize_stopping_point(trajectory: ComparisonTrajectory) -> int | None:
-    """Return stopping point only when a conclusive decision was reached."""
+    """Return stopping point only when a conclusive decision was reached.
+
+    Args:
+        trajectory: Sequential evaluation output from ``STA-8``.
+
+    Returns:
+        ``trajectory.stopping_point`` when ``trajectory.decision`` is conclusive;
+        otherwise ``None`` (normalizing ``"inconclusive"`` at ``max_trials`` to
+        undecided for replay stopping-point aggregations).
+
+    Raises:
+        ValueError: If ``trajectory.decision`` is not a recognized decision.
+    """
     if trajectory.decision not in VALID_DECISIONS:
         raise ValueError(f"Unknown decision from evaluator: {trajectory.decision!r}.")
     if trajectory.decision in CONCLUSIVE_DECISIONS:
@@ -340,7 +432,17 @@ def _run_sequence(
     config: StudyConfig,
     evaluate: SequenceEvaluator,
 ) -> tuple[ComparisonTrajectory, str, int | None]:
-    """Evaluate one ordered pair slice up to ``config.max_trials``."""
+    """Evaluate one ordered pair slice up to ``config.max_trials``.
+
+    Args:
+        pairs: Ordered complete pairs for one comparison.
+        config: Verified study settings supplying ``alpha``, ``delta``,
+            ``max_trials``, ``comparisons``, and ``correction``.
+        evaluate: Sequential evaluator callable (``STA-8``).
+
+    Returns:
+        Tuple ``(trajectory, decision, normalized_stopping_point)``.
+    """
     bounded = tuple(pairs[: config.max_trials])
     trajectory = evaluate(
         bounded,
@@ -360,7 +462,17 @@ def _empty_single_result(
     extraction: PairExtraction,
     full_data_decision: str,
 ) -> SingleReplayResult:
-    """Build a ``no data`` single-order replay result."""
+    """Build a ``no data`` single-order replay result.
+
+    Args:
+        policy: Candidate policy name.
+        task: Task name.
+        extraction: Empty ``PairExtraction`` containing unpaired/duplicate counts.
+        full_data_decision: Reference full-data decision string.
+
+    Returns:
+        ``SingleReplayResult`` representing 0 available pairs.
+    """
     empty_traj = ComparisonTrajectory(
         steps=(), stopping_point=None, decision=DECISION_NO_DATA, pairs_used=0
     )
@@ -388,7 +500,19 @@ def _empty_random_result(
     seed: int,
     full_data_decision: str,
 ) -> RandomReplayResult:
-    """Build a ``no data`` random-order replay summary."""
+    """Build a ``no data`` random-order replay summary.
+
+    Args:
+        policy: Candidate policy name.
+        task: Task name.
+        extraction: Empty ``PairExtraction`` containing unpaired/duplicate counts.
+        n_orders: Number of random shuffles requested.
+        seed: RNG seed for the random replay run.
+        full_data_decision: Reference full-data decision string.
+
+    Returns:
+        ``RandomReplayResult`` populated with ``n_orders`` ``no data`` runs.
+    """
     runs = tuple(
         RandomRunRecord(
             decision=DECISION_NO_DATA,
@@ -431,7 +555,21 @@ def _resolve_full_data_decision(
     evaluate: SequenceEvaluator,
     explicit_decision: str | None,
 ) -> str:
-    """Return full-data reference decision across all available pairs."""
+    """Return full-data reference decision across all available pairs.
+
+    Args:
+        pairs: All complete pairs for one comparison.
+        config: Verified study settings.
+        evaluate: Sequential evaluator callable (``STA-8``).
+        explicit_decision: Optional caller-supplied reference decision override.
+
+    Returns:
+        Reference decision string evaluated across all ``pairs`` (or
+        ``"no data"`` when ``pairs`` is empty).
+
+    Raises:
+        ValueError: If ``explicit_decision`` is not a recognized decision string.
+    """
     if explicit_decision is not None:
         if explicit_decision not in VALID_DECISIONS:
             raise ValueError(f"Invalid full_data_decision: {explicit_decision!r}.")
@@ -461,7 +599,22 @@ def _aggregate_random_runs(
     extraction: PairExtraction,
     runs: Sequence[RandomRunRecord],
 ) -> RandomReplayResult:
-    """Summarize stopping points, savings, and agreement across shuffles."""
+    """Summarize stopping points, savings, and agreement across shuffles.
+
+    Args:
+        policy: Candidate policy name.
+        task: Task name.
+        n_orders: Number of shuffled runs evaluated.
+        seed: RNG seed used to generate the shuffles.
+        available_pairs: Total complete pairs available for this comparison.
+        full_data_decision: Full-data reference decision string.
+        extraction: ``PairExtraction`` diagnostics (unpaired/duplicate counts).
+        runs: Individual ``RandomRunRecord`` results across all shuffles.
+
+    Returns:
+        ``RandomReplayResult`` aggregating min/median/max/mean stopping points,
+        agreement rates, trials saved, and per-decision counts.
+    """
     stopping_points = tuple(
         run.stopping_point for run in runs if run.stopping_point is not None
     )
@@ -469,9 +622,7 @@ def _aggregate_random_runs(
     n_settled = len(settled_runs)
     n_undecided = n_orders - n_settled
     n_matches_full = sum(1 for run in runs if run.matches_full_data)
-    n_matches_settled = sum(
-        1 for run in settled_runs if run.matches_full_data
-    )
+    n_matches_settled = sum(1 for run in settled_runs if run.matches_full_data)
     saved_values = [run.trials_saved for run in runs]
 
     return RandomReplayResult(
@@ -518,7 +669,27 @@ def replay_comparison(
     seed: int = 0,
     full_data_decision: str | None = None,
 ) -> SingleReplayResult | RandomReplayResult:
-    """Replay one ``(policy, task)`` comparison in original or random orders."""
+    """Replay one ``(policy, task)`` comparison in original or random orders.
+
+    Args:
+        config: Verified study settings.
+        trials: Recorded ``Trial`` records for the study.
+        policy: Candidate policy name in ``config.policies``.
+        task: Task name in ``config.tasks``.
+        evaluate: Sequential evaluator callable (``STA-8``).
+        order: Pair ordering mode, either ``"original"`` or ``"random"``.
+        n_orders: Number of random shuffles when ``order == "random"``.
+        seed: Non-negative RNG seed when ``order == "random"``.
+        full_data_decision: Optional reference decision override for testing.
+
+    Returns:
+        ``SingleReplayResult`` when ``order == "original"`` or
+        ``RandomReplayResult`` when ``order == "random"``.
+
+    Raises:
+        ValueError: If ``config.correction`` is unsupported or replay options
+            are invalid.
+    """
     _validate_supported_correction(config.correction)
     _validate_replay_options(order, n_orders, seed)
 
@@ -569,9 +740,7 @@ def replay_comparison(
     )
     runs: list[RandomRunRecord] = []
     for shuffled_pairs in generate_pair_shuffles(pairs, n_orders, seed):
-        traj, decision, stopping_point = _run_sequence(
-            shuffled_pairs, config, evaluate
-        )
+        traj, decision, stopping_point = _run_sequence(shuffled_pairs, config, evaluate)
         runs.append(
             RandomRunRecord(
                 decision=decision,
@@ -605,7 +774,26 @@ def replay_study(
     n_orders: int = 100,
     seed: int = 0,
 ) -> StudyReplaySummary:
-    """Replay every comparison in ``config`` in ``original`` or ``random`` order."""
+    """Replay every comparison in ``config`` in ``original`` or ``random`` order.
+
+    Args:
+        config: Verified study settings defining ``comparisons``.
+        trials: Recorded ``Trial`` sequence in file order.
+        evaluate: Sequential evaluator callable (``STA-8``).
+        order: Pair ordering mode, either ``"original"`` or ``"random"``.
+        n_orders: Number of random shuffles per comparison when
+            ``order == "random"``.
+        seed: Non-negative master seed (split deterministically per comparison via
+            ``numpy.random.SeedSequence`` when ``order == "random"``).
+
+    Returns:
+        ``StudyReplaySummary`` containing one result per comparison in
+        ``config.comparisons`` order.
+
+    Raises:
+        ValueError: If ``config.correction`` is unsupported or replay options
+            are invalid.
+    """
     _validate_supported_correction(config.correction)
     _validate_replay_options(order, n_orders, seed)
 
@@ -657,7 +845,13 @@ def replay_study(
 
 
 def load_sample_study() -> tuple[StudyConfig, list[Trial]]:
-    """Load the bundled offline LIBERO sample dataset (REP-6)."""
+    """Load the bundled offline LIBERO sample dataset (REP-6).
+
+    Returns:
+        Tuple ``(config, trials)`` parsed from the packaged
+        ``evallog.sample_data`` ``study.yaml`` and ``trials.csv`` resources
+        without requiring network access or repository checkout paths.
+    """
     sample_root = resources.files(_SAMPLE_PACKAGE).joinpath(_SAMPLE_SUBDIR)
     with resources.as_file(sample_root) as sample_path:
         config = load_study_config(sample_path / "study.yaml")

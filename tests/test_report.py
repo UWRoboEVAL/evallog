@@ -219,10 +219,10 @@ def test_render_csv_and_html_parity_all_decisions():
         assert badge_label in html_text
 
     # Failure modes table shows p1 failures plus "None recorded" for base & p2
-    assert "<td>p1</td><td>timeout</td><td class=\"num\">2</td>" in html_text
-    assert "<td>p1</td><td>grasp_fail</td><td class=\"num\">1</td>" in html_text
-    assert "<td>base</td><td>None recorded</td><td class=\"num\">0</td>" in html_text
-    assert "<td>p2</td><td>None recorded</td><td class=\"num\">0</td>" in html_text
+    assert '<td>p1</td><td>timeout</td><td class="num">2</td>' in html_text
+    assert '<td>p1</td><td>grasp_fail</td><td class="num">1</td>' in html_text
+    assert '<td>base</td><td>None recorded</td><td class="num">0</td>' in html_text
+    assert '<td>p2</td><td>None recorded</td><td class="num">0</td>' in html_text
 
     # Exact row-by-row parity between Data, CSV, and HTML
     for row, csv_row in zip(data.rows, parsed_rows, strict=True):
@@ -312,7 +312,9 @@ def test_write_html_csv_atomic_and_failure_cleanup(tmp_path, monkeypatch):
 def test_generate_report_auto_embed_no_plot_and_sta8_interface(tmp_path):
     """Interface STA-8: stopping_point=12 marks pair 12 & matches CSV/HTML."""
     cfg = _study_config(policies=("cand",), tasks=("t1",))
-    traj = _make_traj(12, decision=DECISION_NEW_BETTER, stopping_point=12, bounds=(0.14, 0.52))
+    traj = _make_traj(
+        12, decision=DECISION_NEW_BETTER, stopping_point=12, bounds=(0.14, 0.52)
+    )
     status = ComparisonStatus(
         "cand",
         "t1",
@@ -326,7 +328,9 @@ def test_generate_report_auto_embed_no_plot_and_sta8_interface(tmp_path):
 
     with_plot = generate_report(cfg, [status], output_dir=tmp_path / "with_plot")
     html_with_plot = with_plot.html_path.read_text(encoding="utf-8")
-    csv_rows = list(csv.DictReader(with_plot.csv_path.read_text(encoding="utf-8").splitlines()))
+    csv_rows = list(
+        csv.DictReader(with_plot.csv_path.read_text(encoding="utf-8").splitlines())
+    )
     assert len(csv_rows) == 1
     assert csv_rows[0]["decision"] == DECISION_NEW_BETTER
     assert csv_rows[0]["stopping_point"] == "12"
@@ -435,18 +439,18 @@ def test_cli_report_cwd_zero_trials_failures_and_injected_evaluator(
     tmp_path, monkeypatch
 ):
     """Handles default CWD study, 0-trial studies, failure modes, and STA-8 mock."""
-    empty_study, _, _ = create_study(
-        tmp_path, "empty_study", "base", ["cand"], ["t1"]
-    )
+    empty_study, _, _ = create_study(tmp_path, "empty_study", "base", ["cand"], ["t1"])
     monkeypatch.chdir(empty_study)
     # 0-trial report works even without evallog.stats
     orig_import = cli_mod.importlib.import_module
     monkeypatch.setattr(
         cli_mod.importlib,
         "import_module",
-        lambda name: (_ for _ in ()).throw(ModuleNotFoundError("no stats"))
-        if name == "evallog.stats"
-        else orig_import(name),
+        lambda name: (
+            (_ for _ in ()).throw(ModuleNotFoundError("no stats"))
+            if name == "evallog.stats"
+            else orig_import(name)
+        ),
     )
     res_empty = _run_cli("report")
     assert res_empty.exit_code == 0
@@ -460,9 +464,9 @@ def test_cli_report_cwd_zero_trials_failures_and_injected_evaluator(
         )
     )
     assert empty_csv[0]["decision"] == DECISION_NO_DATA
-    assert "<p>None recorded</p>" in (empty_study / "reports" / "report.html").read_text(
-        encoding="utf-8"
-    )
+    assert "<p>None recorded</p>" in (
+        empty_study / "reports" / "report.html"
+    ).read_text(encoding="utf-8")
 
     monkeypatch.setattr(cli_mod.importlib, "import_module", orig_import)
 
@@ -636,7 +640,9 @@ def test_cli_report_runtime_and_usage_errors(tmp_path, monkeypatch):
 
 def test_libero_1500_trial_report_and_status_parity(tmp_path):
     """End-to-end 1,500-trial LIBERO report matches compute_status 20/20."""
-    data_csv = Path(__file__).resolve().parent.parent / "data" / "libero_full_trials.csv"
+    data_csv = (
+        Path(__file__).resolve().parent.parent / "data" / "libero_full_trials.csv"
+    )
     folder, _, _ = create_study(
         tmp_path,
         "libero-full",
@@ -651,7 +657,9 @@ def test_libero_1500_trial_report_and_status_parity(tmp_path):
     res_rep = _run_cli("report", "--study", str(folder), "--out", str(out_dir))
     assert res_rep.exit_code == 0
     csv_rows = list(
-        csv.DictReader((out_dir / "summary.csv").read_text(encoding="utf-8").splitlines())
+        csv.DictReader(
+            (out_dir / "summary.csv").read_text(encoding="utf-8").splitlines()
+        )
     )
     assert len(csv_rows) == 20
     html_text = (out_dir / "report.html").read_text(encoding="utf-8")

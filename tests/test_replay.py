@@ -144,8 +144,7 @@ def test_order_trials_chronologically_empty_and_mixed_timezones():
 def test_order_trials_chronologically_preserves_file_order_on_ties():
     """Batch-timestamped rows sharing one timestamp preserve file order (REP-1)."""
     trials = [
-        _trial(f"t{i}", "base" if i % 2 == 0 else "cand", minute=0)
-        for i in range(6)
+        _trial(f"t{i}", "base" if i % 2 == 0 else "cand", minute=0) for i in range(6)
     ]
     ordered = order_trials_chronologically(trials)
     assert [t.trial_id for t in ordered] == [f"t{i}" for i in range(6)]
@@ -636,7 +635,9 @@ def test_replay_validation_errors():
         )
 
     with pytest.raises(ValueError, match="Unknown decision from evaluator"):
-        replay_comparison(cfg, trials, policy="cand", task="task_a", evaluate=bad_decision)
+        replay_comparison(
+            cfg, trials, policy="cand", task="task_a", evaluate=bad_decision
+        )
 
 
 # ============================================================================
@@ -690,7 +691,11 @@ def test_replay_study_random_reproducibility_and_distinct_child_seeds():
 
     def recording_eval(pairs, **_kwargs):
         pol = pairs[0].policy_trial_id
-        tag = "p1" if any(t.policy == "p1" and t.trial_id == pol for t in trials) else "p2"
+        tag = (
+            "p1"
+            if any(t.policy == "p1" and t.trial_id == pol for t in trials)
+            else "p2"
+        )
         seen_orders[tag].append(tuple(p.pair_id for p in pairs))
         return _make_traj(len(pairs), decision=DECISION_KEEP_GOING, stopping_point=None)
 

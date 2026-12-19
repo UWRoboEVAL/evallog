@@ -102,9 +102,11 @@ def _make_traj(
 def alpha_values():
     return [0.01, 0.05, 0.10, 0.25, 0.50, 0.99]
 
+
 @pytest.fixture
 def alpha_value_results():
     return ["1%", "5%", "10%", "25%", "50%", "99%"]
+
 
 def test_smoke_format_alpha_percent(alpha_values):
     """
@@ -118,6 +120,7 @@ def test_smoke_format_alpha_percent(alpha_values):
     assert isinstance(result, str)
     assert result.endswith("%")
 
+
 def test_one_shot_format_alpha_percent(alpha_values):
     """
     author: 15abhishek
@@ -129,7 +132,6 @@ def test_one_shot_format_alpha_percent(alpha_values):
     assert result == "1%"
 
 
-
 @pytest.mark.parametrize(
     ("alpha", "err_type", "err_msg"),
     [
@@ -137,15 +139,26 @@ def test_one_shot_format_alpha_percent(alpha_values):
         (1, ValueError, "alpha must be finite and satisfy 0 < alpha < 1, not"),
         (2, ValueError, "alpha must be finite and satisfy 0 < alpha < 1, not"),
         (-1, ValueError, "alpha must be finite and satisfy 0 < alpha < 1, not"),
-        (0.00000000001, ValueError, "cannot be formatted accurately without scientific"),
-        (0.10000000001, ValueError, "cannot be formatted accurately without scientific"),
-        (0.99999999999, ValueError, "cannot be formatted accurately without scientific"),
+        (
+            0.00000000001,
+            ValueError,
+            "cannot be formatted accurately without scientific",
+        ),
+        (
+            0.10000000001,
+            ValueError,
+            "cannot be formatted accurately without scientific",
+        ),
+        (
+            0.99999999999,
+            ValueError,
+            "cannot be formatted accurately without scientific",
+        ),
         (None, TypeError, "alpha must be a real number"),
         ("five", TypeError, "alpha must be a real number"),
         ([1, 2], TypeError, "alpha must be a real number"),
-    ]
+    ],
 )
-
 def test_edge_format_alpha_percent(alpha, err_type, err_msg):
     """
     author: 15abhishek
@@ -154,6 +167,7 @@ def test_edge_format_alpha_percent(alpha, err_type, err_msg):
     """
     with pytest.raises(err_type, match=err_msg):
         format_alpha_percent(alpha)
+
 
 def test_pattern_format_alpha_percent(alpha_values, alpha_value_results):
     """
@@ -386,7 +400,9 @@ def test_summarize_failure_modes_counts_sorting_and_filtering():
         _trial("t7", "base", failure_mode=""),
         _trial("t8", "extra", failure_mode="ignored"),
     ]
-    filtered = summarize_failure_modes(trials, policies=["base", "cand", "base", "idle"])
+    filtered = summarize_failure_modes(
+        trials, policies=["base", "cand", "base", "idle"]
+    )
     assert filtered.has_failures is True
     assert [p.policy for p in filtered.policies] == ["base", "cand", "idle"]
 
@@ -430,8 +446,15 @@ def test_build_report_data_settled_open_nodata_and_policy_overviews():
         # Supply intentionally out of config.comparisons order and omit (p2, t2).
         ComparisonStatus("p2", "t1", DECISION_INCONCLUSIVE, 50, -0.05, 0.25, None),
         ComparisonStatus(
-            "p1", "t1", DECISION_NEW_BETTER, 18, 0.12, 0.55, 18,
-            unpaired_count=2, duplicate_count=1,
+            "p1",
+            "t1",
+            DECISION_NEW_BETTER,
+            18,
+            0.12,
+            0.55,
+            18,
+            unpaired_count=2,
+            duplicate_count=1,
         ),
         ComparisonStatus("p1", "t2", DECISION_KEEP_GOING, 10, -0.1, 0.3, None),
     ]
@@ -448,19 +471,29 @@ def test_build_report_data_settled_open_nodata_and_policy_overviews():
 
     r_p1_t1, r_p1_t2, r_p2_t1, r_p2_t2 = data.rows
     assert (r_p1_t1.decision, r_p1_t1.status_kind, r_p1_t1.stopping_point) == (
-        DECISION_NEW_BETTER, "settled", 18
+        DECISION_NEW_BETTER,
+        "settled",
+        18,
     )
     assert (r_p1_t1.unpaired_count, r_p1_t1.duplicate_count) == (2, 1)
     assert (r_p1_t2.decision, r_p1_t2.status_kind, r_p1_t2.stopping_point) == (
-        DECISION_KEEP_GOING, "open", None
+        DECISION_KEEP_GOING,
+        "open",
+        None,
     )
     assert (r_p2_t1.decision, r_p2_t1.status_kind) == (DECISION_INCONCLUSIVE, "settled")
     assert (r_p2_t2.decision, r_p2_t2.status_kind, r_p2_t2.pairs_used) == (
-        DECISION_NO_DATA, "open", 0
+        DECISION_NO_DATA,
+        "open",
+        0,
     )
 
     ov_p1, ov_p2 = data.policy_overviews
-    assert (ov_p1.policy, ov_p1.total_comparisons, ov_p1.new_better_count) == ("p1", 2, 1)
+    assert (ov_p1.policy, ov_p1.total_comparisons, ov_p1.new_better_count) == (
+        "p1",
+        2,
+        1,
+    )
     assert (ov_p1.keep_going_count, ov_p1.total_pairs_used) == (1, 28)
     assert (ov_p2.policy, ov_p2.inconclusive_count, ov_p2.no_data_count) == ("p2", 1, 1)
     assert ov_p2.total_pairs_used == 50
@@ -473,9 +506,7 @@ def test_build_report_data_rejects_unknown_and_duplicate_comparisons():
     """Unknown or duplicate comparisons in statuses raise ValueError."""
     cfg = _study_config(policies=("cand",), tasks=("t1",))
     with pytest.raises(ValueError, match="not in study comparisons"):
-        build_report_data(
-            cfg, [ComparisonStatus("other", "t1", DECISION_NO_DATA, 0)]
-        )
+        build_report_data(cfg, [ComparisonStatus("other", "t1", DECISION_NO_DATA, 0)])
     with pytest.raises(ValueError, match="Duplicate comparison status"):
         build_report_data(
             cfg,

@@ -62,14 +62,25 @@ def _normalize_statuses(
     config: StudyConfig,
     items: Sequence[ComparisonStatus | SingleReplayResult],
 ) -> list[ComparisonStatus]:
-    """Align comparison items to ``config.comparisons`` in deterministic order."""
+    """Align comparison items to ``config.comparisons`` in deterministic order.
+
+    Args:
+        config: Study settings supplying the canonical ``comparisons`` list.
+        items: ``ComparisonStatus`` or ``SingleReplayResult`` items; any
+            missing comparison defaults to ``"no data"``.
+
+    Returns:
+        List of ``ComparisonStatus`` aligned to ``config.comparisons``.
+
+    Raises:
+        ValueError: If an item belongs to an unlisted comparison or duplicates
+            a ``(policy, task)`` pair.
+    """
     by_key: dict[tuple[str, str], ComparisonStatus] = {}
     expected = set(config.comparisons)
     for item in items:
         status = (
-            status_from_replay(item)
-            if isinstance(item, SingleReplayResult)
-            else item
+            status_from_replay(item) if isinstance(item, SingleReplayResult) else item
         )
         key = (status.policy, status.task)
         if key not in expected:
@@ -93,7 +104,17 @@ def _normalize_statuses(
 
 
 def _draw_reference_lines(ax: object, delta: float, x_max: float) -> None:
-    """Draw the zero tie line and shaded ±delta equivalence band."""
+    """Draw the zero tie line and shaded ±delta equivalence band on ``ax``.
+
+    Args:
+        ax: Matplotlib ``Axes`` object to draw into.
+        delta: Equivalence margin around zero.
+        x_max: Maximum x-coordinate (pair index) displayed on the panel.
+
+    Side effects:
+        Mutates ``ax`` by adding horizontal bands/lines and setting axis limits
+        and integer x-ticks.
+    """
     ax.axhspan(-delta, delta, color="#E2E8F0", alpha=0.55, zorder=1)
     ax.axhline(0.0, color="#111827", linewidth=1.1, linestyle="-", zorder=2)
     ax.axhline(delta, color="#475569", linewidth=0.9, linestyle="--", zorder=2)
@@ -112,7 +133,17 @@ def _draw_empty_panel(
     config: StudyConfig,
     style: _DecisionStyle,
 ) -> None:
-    """Render an informative panel when no step trajectory is available."""
+    """Render an informative panel when no step trajectory is available.
+
+    Args:
+        ax: Matplotlib ``Axes`` object to draw into.
+        status: Comparison status lacking step history.
+        config: Study settings supplying ``delta``.
+        style: Colorblind-safe visual style matching ``status.decision``.
+
+    Side effects:
+        Mutates ``ax`` by drawing reference lines and a centered text notice.
+    """
     _draw_reference_lines(ax, config.delta, x_max=max(1, status.pairs_used))
     note = (
         "No paired trials yet"
@@ -146,7 +177,18 @@ def _draw_trajectory_panel(
     config: StudyConfig,
     style: _DecisionStyle,
 ) -> None:
-    """Draw confidence bounds, midpoint curve, and stopping marker for one comparison."""
+    """Draw confidence bounds, midpoint curve, and stopping marker for one comparison.
+
+    Args:
+        ax: Matplotlib ``Axes`` object to draw into.
+        status: Comparison status with a non-empty ``trajectory``.
+        config: Study settings supplying ``delta``.
+        style: Colorblind-safe visual style (color, linestyle, marker, prefix).
+
+    Side effects:
+        Mutates ``ax`` with confidence envelopes, midpoint markers, and a
+        ``STOP @ N`` annotation when ``status.stopping_point`` is set.
+    """
     assert status.trajectory is not None
     steps = status.trajectory.steps
     xs = [step.pair_index for step in steps]
@@ -168,9 +210,7 @@ def _draw_trajectory_panel(
             zorder=4,
         )
     else:
-        ax.fill_between(
-            xs, lowers, uppers, color=style.color, alpha=0.20, zorder=2
-        )
+        ax.fill_between(xs, lowers, uppers, color=style.color, alpha=0.20, zorder=2)
         ax.plot(
             xs,
             lowers,
@@ -207,9 +247,7 @@ def _draw_trajectory_panel(
             len(xs) - 1,
         )
         stop_y = mids[stop_idx]
-        ax.axvline(
-            stop_x, color=style.color, linewidth=1.4, linestyle=":", zorder=4
-        )
+        ax.axvline(stop_x, color=style.color, linewidth=1.4, linestyle=":", zorder=4)
         ax.scatter(
             [stop_x],
             [stop_y],
@@ -247,7 +285,21 @@ def build_evidence_figure(
     *,
     title: str | None = None,
 ) -> Figure:
-    """Build a Matplotlib ``Figure`` with small-multiple evidence curves (REP-10)."""
+    """Build a Matplotlib ``Figure`` with small-multiple evidence curves (REP-10).
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes or single-order replay results.
+        title: Optional suptitle override; defaults to a title naming
+            ``config.study_id``.
+
+    Returns:
+        Headless Matplotlib ``Figure`` (1 column for 1 comparison, 2 columns for
+        2+ comparisons) using Okabe-Ito styling and redundant non-color cues.
+
+    Raises:
+        ValueError: If ``statuses`` contains unknown or duplicate comparisons.
+    """
     ordered = _normalize_statuses(config, statuses)
     n_panels = len(ordered)
     ncols = 1 if n_panels == 1 else 2
@@ -338,7 +390,17 @@ def render_evidence_plot_svg(
     *,
     title: str | None = None,
 ) -> str:
-    """Render an inline-ready SVG string for the evidence plot (REP-10)."""
+    """Render an inline-ready SVG string for the evidence plot (REP-10).
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes or single-order replay results.
+        title: Optional figure title override.
+
+    Returns:
+        SVG markup string starting at ``<svg`` suitable for direct HTML
+        embedding or saving to ``.svg``.
+    """
     fig = build_evidence_figure(config, statuses, title=title)
     buf = io.StringIO()
     FigureCanvasSVG(fig).print_svg(buf)
@@ -354,7 +416,17 @@ def render_evidence_plot_png(
     dpi: int = 150,
     title: str | None = None,
 ) -> bytes:
-    """Render PNG bytes for the evidence plot (REP-10)."""
+    """Render PNG bytes for the evidence plot (REP-10).
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes or single-order replay results.
+        dpi: Output resolution in dots per inch.
+        title: Optional figure title override.
+
+    Returns:
+        Raw PNG image bytes rendered via ``FigureCanvasAgg``.
+    """
     fig = build_evidence_figure(config, statuses, title=title)
     fig.set_dpi(dpi)
     buf = io.BytesIO()
@@ -370,13 +442,25 @@ def render_evidence_plot_html(
     dpi: int = 150,
     title: str | None = None,
 ) -> str:
-    """Render self-contained HTML markup embedding the evidence plot."""
+    """Render self-contained HTML markup embedding the evidence plot.
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes or single-order replay results.
+        fmt: Embedded format, either ``"svg"`` or ``"png"`` (base64 data URI).
+        dpi: Resolution used when ``fmt == "png"``.
+        title: Optional figure title override.
+
+    Returns:
+        HTML fragment containing inline SVG or a self-contained ``<img>`` tag.
+
+    Raises:
+        ValueError: If ``fmt`` is not ``"svg"`` or ``"png"``.
+    """
     if fmt == "svg":
         return render_evidence_plot_svg(config, statuses, title=title)
     if fmt == "png":
-        png_bytes = render_evidence_plot_png(
-            config, statuses, dpi=dpi, title=title
-        )
+        png_bytes = render_evidence_plot_png(config, statuses, dpi=dpi, title=title)
         encoded = base64.b64encode(png_bytes).decode("ascii")
         alt = html.escape(
             f"Evidence plot for {config.study_id} ({len(config.comparisons)} comparisons)",
@@ -394,7 +478,26 @@ def write_evidence_plot(
     dpi: int = 150,
     title: str | None = None,
 ) -> Path:
-    """Atomically write an evidence plot as ``.svg`` or ``.png`` (REP-10)."""
+    """Atomically write an evidence plot as ``.svg`` or ``.png`` (REP-10).
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes or single-order replay results.
+        path: Output file path ending in ``.svg`` or ``.png``.
+        dpi: Resolution used when writing ``.png``.
+        title: Optional figure title override.
+
+    Returns:
+        ``Path`` of the written plot file.
+
+    Raises:
+        ValueError: If ``path`` does not end in ``.svg`` or ``.png``.
+        OSError: If creating directories or replacing ``path`` fails.
+
+    Side effects:
+        Creates missing parent directories and atomically writes the plot file
+        to ``path``.
+    """
     target = Path(path)
     ext = target.suffix.lower()
     if ext == ".svg":
@@ -402,9 +505,7 @@ def write_evidence_plot(
             "utf-8"
         )
     elif ext == ".png":
-        payload = render_evidence_plot_png(
-            config, statuses, dpi=dpi, title=title
-        )
+        payload = render_evidence_plot_png(config, statuses, dpi=dpi, title=title)
     else:
         raise ValueError(
             f"Unsupported plot file extension {target.suffix!r}; use '.svg' or '.png'."
@@ -419,16 +520,31 @@ def write_replay_evidence_plot(
     dpi: int = 150,
     title: str | None = None,
 ) -> Path:
-    """Write the evidence plot for a single-order ``StudyReplaySummary`` (UC5/UC6)."""
+    """Write the evidence plot for a single-order ``StudyReplaySummary`` (UC5/UC6).
+
+    Args:
+        summary: Replay summary produced with ``order == "original"``.
+        path: Output file path ending in ``.svg`` or ``.png``.
+        dpi: Resolution used when writing ``.png``.
+        title: Optional figure title override.
+
+    Returns:
+        ``Path`` of the written plot file.
+
+    Raises:
+        ValueError: If ``summary.order`` is not ``"original"`` or ``path`` has
+            an unsupported extension.
+        OSError: If writing ``path`` fails.
+
+    Side effects:
+        Creates missing parent directories and atomically writes ``path`` on
+        disk.
+    """
     if summary.order != "original":
         raise ValueError(
             "Evidence trajectory plot requires a single-order ('original') replay."
         )
     statuses = [
-        item
-        for item in summary.comparisons
-        if isinstance(item, SingleReplayResult)
+        item for item in summary.comparisons if isinstance(item, SingleReplayResult)
     ]
-    return write_evidence_plot(
-        summary.study, statuses, path, dpi=dpi, title=title
-    )
+    return write_evidence_plot(summary.study, statuses, path, dpi=dpi, title=title)

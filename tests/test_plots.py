@@ -122,7 +122,14 @@ def test_build_evidence_figure_zero_pair_one_pair_and_odd_grid():
     one_step_traj = _make_traj(1, decision=DECISION_KEEP_GOING, stopping_point=None)
     statuses = [
         ComparisonStatus(
-            "p1", "t1", DECISION_KEEP_GOING, 1, 0.05, 0.45, None, trajectory=one_step_traj
+            "p1",
+            "t1",
+            DECISION_KEEP_GOING,
+            1,
+            0.05,
+            0.45,
+            None,
+            trajectory=one_step_traj,
         ),
         ComparisonStatus("p2", "t1", DECISION_INCONCLUSIVE, 10, -0.1, 0.2, None),
         # p3 omitted -> defaults to no data
@@ -166,7 +173,11 @@ def test_build_evidence_figure_stopping_markers_and_reference_lines():
         -0.1,
         19,
         trajectory=_make_traj(
-            20, decision=DECISION_BASELINE_BETTER, stopping_point=19, low_base=-0.5, high_base=-0.1
+            20,
+            decision=DECISION_BASELINE_BETTER,
+            stopping_point=19,
+            low_base=-0.5,
+            high_base=-0.1,
         ),
     )
     fig = build_evidence_figure(cfg, [mixed_late, mixed_early])
@@ -182,7 +193,14 @@ def test_build_evidence_figure_stopping_markers_and_reference_lines():
         cfg_single,
         [
             ComparisonStatus(
-                "cand", "t1", DECISION_NEW_BETTER, 12, 0.05, 0.45, 12, trajectory=early_traj
+                "cand",
+                "t1",
+                DECISION_NEW_BETTER,
+                12,
+                0.05,
+                0.45,
+                12,
+                trajectory=early_traj,
             )
         ],
     )
@@ -217,8 +235,12 @@ def test_normalize_statuses_rejects_unknown_and_duplicate():
 
 def test_render_svg_png_html_and_validation():
     """SVG, PNG, and HTML outputs format properly and reject invalid formats."""
-    cfg = _study_config(study_id='study "<xss>" & ok', policies=("cand",), tasks=("t1",))
-    traj = _make_traj(8, decision=DECISION_NO_DIFF, stopping_point=8, low_base=-0.04, high_base=0.05)
+    cfg = _study_config(
+        study_id='study "<xss>" & ok', policies=("cand",), tasks=("t1",)
+    )
+    traj = _make_traj(
+        8, decision=DECISION_NO_DIFF, stopping_point=8, low_base=-0.04, high_base=0.05
+    )
     replay_item = SingleReplayResult(
         policy="cand",
         task="t1",
@@ -258,7 +280,9 @@ def test_render_svg_png_html_and_validation():
 def test_write_evidence_plot_and_write_replay_evidence_plot(tmp_path):
     """Writes .svg/.png atomically, creates parents, and rejects invalid inputs."""
     cfg, trials = load_sample_study()
-    orig_summary = replay_study(cfg, trials, evaluate=evaluate_sequence, order="original")
+    orig_summary = replay_study(
+        cfg, trials, evaluate=evaluate_sequence, order="original"
+    )
 
     svg_out = tmp_path / "nested" / "sample6.SVG"
     png_out = tmp_path / "nested" / "sample6.png"

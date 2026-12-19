@@ -47,6 +47,12 @@ class ComparisonStatus:
     trajectory: ComparisonTrajectory | None = None
 
     def __post_init__(self) -> None:
+        """Validate status fields and confidence bounds after initialization.
+
+        Raises:
+            ValueError: If ``decision`` is unknown, any count is negative, only
+                one of ``lower``/``upper`` is ``None``, or ``lower > upper``.
+        """
         if self.decision not in VALID_DECISIONS:
             raise ValueError(f"Unknown comparison decision: {self.decision!r}.")
         if self.pairs_used < 0:
@@ -159,10 +165,16 @@ class ReportData:
 def format_alpha_percent(alpha: float) -> str:
     """Format an alpha level such as ``0.05`` as ``'5%'``.
 
-    Rejects non-real inputs (including ``bool``) with ``TypeError``, and rejects
-    values outside ``(0, 1)``, non-finite floats, or values that trigger
-    scientific notation or precision loss under ``:g`` formatting with
-    ``ValueError``.
+    Args:
+        alpha: Study-wide false-conclusion threshold in ``(0, 1)``.
+
+    Returns:
+        Percentage string without scientific notation (e.g., ``"5%"``).
+
+    Raises:
+        TypeError: If ``alpha`` is a ``bool`` or not a real number.
+        ValueError: If ``alpha`` is outside ``(0, 1)``, non-finite, or loses
+            precision under ``:g`` percentage formatting.
     """
     if isinstance(alpha, bool) or not isinstance(alpha, Real):
         raise TypeError(f"alpha must be a real number, not {type(alpha).__name__}.")
@@ -189,7 +201,16 @@ def format_alpha_percent(alpha: float) -> str:
 
 
 def _format_interval_text(lower: float | None, upper: float | None) -> str:
-    """Format a confidence interval for plain-English conclusions."""
+    """Format a confidence interval for plain-English conclusions.
+
+    Args:
+        lower: Lower interval bound on the difference scale, or ``None``.
+        upper: Upper interval bound on the difference scale, or ``None``.
+
+    Returns:
+        Formatted interval suffix (e.g., ``" [-0.100, +0.200]"``) or ``""``
+        when either bound is ``None``.
+    """
     if lower is None or upper is None:
         return ""
     return f" [{lower:+.3f}, {upper:+.3f}]"
@@ -199,7 +220,17 @@ def format_conclusion(
     config: StudyConfig,
     status: ComparisonStatus,
 ) -> str:
-    """Build a plain-language one-sentence conclusion naming policies and alpha."""
+    """Build a plain-language one-sentence conclusion naming policies and alpha.
+
+    Args:
+        config: Study settings supplying baseline, metric, alpha, delta, and
+            ``max_trials``.
+        status: Comparison outcome and interval bounds for one ``(policy, task)``.
+
+    Returns:
+        Human-readable single-sentence conclusion describing the decision,
+        involved policies, task, pair count, and study error rate.
+    """
     err = format_alpha_percent(config.alpha)
     interval = _format_interval_text(status.lower, status.upper)
     interval_clause = f"; interval{interval}" if interval else ""
@@ -247,7 +278,19 @@ def status_from_trajectory(
     unpaired_count: int = 0,
     duplicate_count: int = 0,
 ) -> ComparisonStatus:
-    """Convert an STA-8 trajectory and pairing counts into ``ComparisonStatus``."""
+    """Convert an STA-8 trajectory and pairing counts into ``ComparisonStatus``.
+
+    Args:
+        policy: Candidate policy name.
+        task: Task name.
+        trajectory: Sequential evaluation output from ``STA-8``.
+        unpaired_count: Number of trials excluded due to missing partners.
+        duplicate_count: Number of repeated trials ignored for the same pair.
+
+    Returns:
+        ``ComparisonStatus`` carrying final bounds, decision, pair count, and
+        the attached ``trajectory``.
+    """
     lower: float | None = None
     upper: float | None = None
     if trajectory.steps:
@@ -281,7 +324,15 @@ def status_from_trajectory(
 
 
 def status_from_replay(result: SingleReplayResult) -> ComparisonStatus:
-    """Convert a ``SingleReplayResult`` into ``ComparisonStatus``."""
+    """Convert a ``SingleReplayResult`` into ``ComparisonStatus``.
+
+    Args:
+        result: Single-order replay result for one comparison.
+
+    Returns:
+        ``ComparisonStatus`` extracted from ``result.trajectory`` and pairing
+        diagnostics.
+    """
     return status_from_trajectory(
         policy=result.policy,
         task=result.task,
@@ -292,7 +343,16 @@ def status_from_replay(result: SingleReplayResult) -> ComparisonStatus:
 
 
 def build_method_summary(config: StudyConfig) -> MethodSummary:
-    """Create the study-rules and citable method summary (REP-8)."""
+    """Create the study-rules and citable method summary (REP-8).
+
+    Args:
+        config: Verified study settings.
+
+    Returns:
+        ``MethodSummary`` containing ``num_comparisons``,
+        ``per_comparison_alpha``, plain-language error-guarantee prose, and
+        a citable method reference.
+    """
     num_comparisons = len(config.comparisons)
     per_comp_alpha = config.alpha / num_comparisons
     alpha_pct = format_alpha_percent(config.alpha)
@@ -336,7 +396,17 @@ def summarize_failure_modes(
     trials: Iterable[Trial],
     policies: Sequence[str] | None = None,
 ) -> FailureModeSummary:
-    """Count non-empty ``failure_mode`` entries per policy (REP-9)."""
+    """Count non-empty ``failure_mode`` entries per policy (REP-9).
+
+    Args:
+        trials: Recorded ``Trial`` records to inspect.
+        policies: Optional ordered sequence of policy names to include; when
+            ``None``, discovers and sorts policies from ``trials``.
+
+    Returns:
+        ``FailureModeSummary`` recording total trials and sorted failure-mode
+        counts per policy (ignoring blank/``None`` values cleanly).
+    """
     trial_totals: Counter[str] = Counter()
     mode_counts: dict[str, Counter[str]] = defaultdict(Counter)
 
@@ -384,7 +454,16 @@ def _summarize_policy_overviews(
     config: StudyConfig,
     rows: Sequence[ComparisonRow],
 ) -> tuple[PolicyOverview, ...]:
-    """Compute descriptive per-policy counts across all tasks."""
+    """Compute descriptive per-policy decision counts across all tasks.
+
+    Args:
+        config: Study settings defining ``config.policies`` order.
+        rows: Per-comparison summary rows across all ``(policy, task)`` pairs.
+
+    Returns:
+        Tuple of ``PolicyOverview`` summaries, one per candidate policy in
+        ``config.policies``.
+    """
     rows_by_policy: dict[str, list[ComparisonRow]] = defaultdict(list)
     for row in rows:
         rows_by_policy[row.policy].append(row)
@@ -420,6 +499,22 @@ def build_report_data(
 
     Every ``(policy, task)`` comparison in ``config.comparisons`` appears in the
     output; comparisons omitted from ``statuses`` default to ``"no data"``.
+
+    Args:
+        config: Verified study settings.
+        statuses: Evaluated ``ComparisonStatus`` entries for study comparisons.
+        trials: Recorded ``Trial`` items used to tabulate per-policy failure
+            modes.
+        generated_at: Optional report generation timestamp (defaults to
+            current UTC time).
+
+    Returns:
+        ``ReportData`` shared as the single source of truth by HTML and CSV
+        exporters.
+
+    Raises:
+        ValueError: If ``statuses`` contains a comparison outside
+            ``config.comparisons`` or duplicates a ``(policy, task)`` pair.
     """
     expected = set(config.comparisons)
     status_map: dict[tuple[str, str], ComparisonStatus] = {}

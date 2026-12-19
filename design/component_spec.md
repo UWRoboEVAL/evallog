@@ -336,7 +336,7 @@ At least one check for each responsibility, plus two for the interfaces.
 
 ## Report and dashboard
 
-**Purpose:** Replay recorded trials (in original chronological/file order or seeded random orders) through the sequential decision rules, and turn study results into a self-contained HTML report, colorblind-safe evidence plots, and a CSV summary. *(A live Streamlit dashboard is deferred beyond the current version.)*
+**Purpose:** Replay recorded trials (in original chronological/file order or seeded random orders) through the sequential decision rules, turn study results into a self-contained HTML report, colorblind-safe evidence plots, and a CSV summary, and expose the optional local Streamlit dashboard (`evallog dashboard`, `src/evallog/dashboard.py`).
 
 **Responsibilities**
 
@@ -423,7 +423,7 @@ At least one check for each responsibility, plus two for the interfaces.
 
 **Open questions**
 
-- None for the current version (a live Streamlit dashboard and replaying records under alternate study settings are deferred to the Future Version of `design/use_cases.md`).
+- None for the current version (replaying records under alternate study settings remains deferred to the Future Version of `design/use_cases.md`; the local Streamlit dashboard is implemented as an optional extra `evallog[dashboard]` in `src/evallog/dashboard.py`).
 - *Settled during implementation:*
   - `STA-8` contract: `evallog.stats.evaluate_sequence` returns `ComparisonTrajectory(steps: tuple[StepRecord, ...], stopping_point, decision, pairs_used)` from `evallog.replay`, while `extract_paired_trials` provides `unpaired_count` and `duplicate_count`.
   - Logger contract (`STU-7`, `STU-8`, `LOG-8`): `evallog.study.load_verified_study` verifies `study.yaml.sha256` and returns `(StudyConfig, list[Trial], Path)`.
@@ -485,7 +485,8 @@ All four components build in layers around three fixed contracts (`Trial` in `sr
 3. **Sequential Statistics & Replay (`Statistics engine`, Kevin; `Report and dashboard`, Abhishek):**
    - `replay.py` defines shared pairing (`extract_paired_trials`) and trajectory (`StepRecord`, `ComparisonTrajectory`, `SequenceEvaluator`) contracts, `original`/`random` replay (`replay_comparison`, `replay_study`), and offline `sample_data/`.
    - `stats/` (`cs.py`, `decision.py`, `engine.py`) implements `betting_cs` (verified against `confseq` fixtures and simulations), `decide_step`, and `evaluate_sequence`, plus `status.py` (`compute_status`, `format_status_table`, `status_to_json`, exit codes `0`/`3`/`4`).
-4. **Reporting, Plotting & Unified CLI (`Report and dashboard` + shared `cli.py`):**
+4. **Reporting, Plotting, Dashboard & Unified CLI (`Report and dashboard` + shared `cli.py`):**
    - `report/` (`summary.py`, `plots.py`, `export.py`) computes `ReportData`, Okabe-Ito small-multiples SVG/PNG plots, and atomic self-contained `report.html` + `summary.csv`.
-   - `cli.py` exposes `init`, `add`, `import`, `status`, `replay`, and `report` over a single Click CLI.
-5. **Verification & Deferred Scope:** Automated `pytest` suites (including `@pytest.mark.slow` error-rate simulations) and `ruff check src tests` run in CI on Python 3.12. Future Version items (`correction: fdr` / e-BH, live Streamlit dashboard, trial corrections, and paper-count confidence intervals) remain cleanly decoupled beyond this release.
+   - `dashboard.py` provides the optional local Streamlit UI (`evallog[dashboard]`) reusing `load_verified_study`, `log_trial`, `compute_status`, and `render_evidence_plot_png`.
+   - `cli.py` exposes `init`, `add`, `import`, `status`, `replay`, `report`, and `dashboard` over a single Click CLI.
+5. **Verification & Deferred Scope:** Automated `pytest` suites (including `@pytest.mark.slow` error-rate simulations) and `ruff check src tests` run in CI on Python 3.12. Future Version items (`correction: fdr` / e-BH, trial corrections, and paper-count confidence intervals) remain cleanly decoupled beyond this release.

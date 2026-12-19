@@ -53,7 +53,20 @@ from evallog.study import (
 def resolve_evaluator(
     explicit: SequenceEvaluator | None = None,
 ) -> SequenceEvaluator:
-    """Resolve the STA-8 sequential evaluator or raise ``StudyError``."""
+    """Resolve the STA-8 sequential evaluator callable.
+
+    Args:
+        explicit: Optional caller-supplied evaluator matching
+            ``SequenceEvaluator``. When ``None``, imports
+            ``evallog.stats.evaluate_sequence``.
+
+    Returns:
+        A callable implementing the ``SequenceEvaluator`` protocol.
+
+    Raises:
+        StudyError: If ``evallog.stats`` is not available or exposes no
+            callable evaluator.
+    """
     if explicit is not None:
         return explicit
 
@@ -75,7 +88,16 @@ def resolve_evaluator(
 
 
 def _format_replay_summary(summary: StudyReplaySummary) -> str:
-    """Render a human-readable CLI summary for a ``StudyReplaySummary``."""
+    """Render a human-readable CLI summary for a ``StudyReplaySummary``.
+
+    Args:
+        summary: Replay summary across all comparisons in a study, produced in
+            either ``"original"`` or ``"random"`` order.
+
+    Returns:
+        Multi-line terminal summary listing each comparison's decision,
+        stopping point or distribution, trials saved, and agreement rate.
+    """
     lines = [
         f"Study: {summary.study.study_id} | baseline: {summary.study.baseline} "
         f"| order: {summary.order}"
@@ -127,7 +149,14 @@ def _format_replay_summary(summary: StudyReplaySummary) -> str:
 
 
 def _replay_to_json(summary: StudyReplaySummary) -> str:
-    """Serialize ``StudyReplaySummary`` to JSON cleanly."""
+    """Serialize a ``StudyReplaySummary`` to formatted JSON text.
+
+    Args:
+        summary: Replay summary dataclass tree to serialize.
+
+    Returns:
+        Pretty-printed JSON string representing ``summary``.
+    """
     payload = dataclasses.asdict(summary)
     return json.dumps(payload, indent=2, default=str)
 
@@ -136,7 +165,23 @@ def _load_cli_inputs(
     study: str,
     sample: bool,
 ) -> tuple[StudyConfig, list[Trial], Path]:
-    """Load study inputs either from ``--sample`` or a study folder."""
+    """Load verified study settings and trials from disk or the bundled sample.
+
+    Args:
+        study: Path to the study folder containing ``study.yaml`` and
+            ``trials.csv``. Ignored when ``sample`` is ``True``.
+        sample: When ``True``, load the bundled offline LIBERO sample dataset
+            instead of reading from ``study``.
+
+    Returns:
+        Tuple ``(config, trials, root)`` holding validated ``StudyConfig``,
+        ``Trial`` records in file order, and the study root directory
+        (``Path(".")`` for ``sample=True``).
+
+    Raises:
+        StudyError: If the study cannot be loaded or verified, or if
+            ``config.correction`` is ``"fdr"``.
+    """
     if sample:
         config, trials = load_sample_study()
         if config.correction == "fdr":
@@ -157,7 +202,33 @@ def run_replay(
     plot_path: str | Path | None = None,
     evaluate: SequenceEvaluator | None = None,
 ) -> StudyReplaySummary:
-    """Execute replay for a study folder or bundled sample (Python API helper)."""
+    """Execute sequential replay for a study folder or the bundled sample.
+
+    Args:
+        study: Path to the study directory when ``sample`` is ``False``.
+        sample: When ``True``, replay the bundled offline LIBERO sample data.
+        order: Pair ordering mode, either ``"original"`` or ``"random"``.
+        n_orders: Number of random shuffles when ``order == "random"``.
+        seed: Non-negative RNG seed when ``order == "random"``.
+        plot_path: Optional ``.svg`` or ``.png`` output path for an evidence
+            plot (supported only for ``order == "original"``).
+        evaluate: Optional ``SequenceEvaluator`` override; defaults to
+            ``evallog.stats.evaluate_sequence``.
+
+    Returns:
+        ``StudyReplaySummary`` with per-comparison trajectories or aggregated
+        random-order stopping statistics.
+
+    Raises:
+        StudyError: If the study is missing, invalid, or uses ``"fdr"``.
+        ValueError: If replay options or ``plot_path`` extension are invalid.
+        OSError: If writing the evidence plot fails.
+
+    Side effects:
+        Reads study files (unless ``sample=True``). When ``plot_path`` is set,
+        creates missing parent directories and writes the plot atomically.
+        Never modifies ``study.yaml`` or ``trials.csv``.
+    """
     config, trials, _ = _load_cli_inputs(str(study), sample)
     evaluator = resolve_evaluator(evaluate)
     summary = replay_study(
@@ -181,7 +252,29 @@ def run_report(
     include_plot: bool = True,
     evaluate: SequenceEvaluator | None = None,
 ) -> ReportFiles:
-    """Generate HTML and CSV report files for a study folder or sample."""
+    """Generate self-contained HTML and CSV report files for a study or sample.
+
+    Args:
+        study: Path to the study directory when ``sample`` is ``False``.
+        sample: When ``True``, report on the bundled offline LIBERO sample.
+        output_dir: Destination folder for ``report.html`` and ``summary.csv``.
+            Defaults to ``<study>/reports/`` or ``Path("reports")`` for sample.
+        include_plot: Whether to embed an inline SVG evidence plot in HTML.
+        evaluate: Optional ``SequenceEvaluator`` override; defaults to
+            ``evallog.stats.evaluate_sequence``.
+
+    Returns:
+        ``ReportFiles`` with ``html_path``, ``csv_path``, and ``ReportData``.
+
+    Raises:
+        StudyError: If the study is missing, tampered with, or uses ``"fdr"``.
+        ValueError: If evaluator inputs or comparison statuses are invalid.
+        OSError: If creating ``output_dir`` or writing report files fails.
+
+    Side effects:
+        Creates ``output_dir`` if needed and atomically writes ``report.html``
+        and ``summary.csv``. Never modifies ``study.yaml`` or ``trials.csv``.
+    """
     config, trials, root = _load_cli_inputs(str(study), sample)
     target_dir = (
         Path(output_dir)
@@ -215,7 +308,18 @@ def run_report(
 
 
 def _evaluator_from_ctx(ctx: click.Context) -> SequenceEvaluator | None:
-    """Extract an optional injected evaluator from Click context."""
+    """Extract an optional injected evaluator from Click context.
+
+    Args:
+        ctx: Active Click context object.
+
+    Returns:
+        The ``SequenceEvaluator`` stored under ``ctx.obj["evaluator"]``, or
+        ``None`` if not configured.
+
+    Side effects:
+        Initializes ``ctx.obj`` to an empty dict if it is currently ``None``.
+    """
     obj: dict[str, Any] = ctx.ensure_object(dict)
     return obj.get("evaluator")
 
@@ -224,7 +328,15 @@ def _evaluator_from_ctx(ctx: click.Context) -> SequenceEvaluator | None:
 @click.version_option(package_name="evallog")
 @click.pass_context
 def main(ctx: click.Context) -> None:
-    """Sequential robot policy evaluation: log, check status, replay, and report."""
+    """Sequential robot policy evaluation: log, dashboard, status, replay, and report.
+
+    \f
+    Args:
+        ctx: Root Click context shared across subcommands.
+
+    Side effects:
+        Ensures ``ctx.obj`` is initialized as a dictionary.
+    """
     ctx.ensure_object(dict)
 
 
@@ -285,7 +397,29 @@ def replay_command(
     plot_path: Path | None,
     as_json: bool,
 ) -> None:
-    """Replay recorded trials through the sequential decision rules."""
+    """Replay recorded trials through the sequential decision rules.
+
+    \f
+    Args:
+        ctx: Click context (optionally carrying ``ctx.obj["evaluator"]``).
+        study: Study directory path.
+        sample: Whether to replay the bundled offline sample instead of ``study``.
+        order: Pair ordering mode (``"original"`` or ``"random"``).
+        n_orders: Shuffle count when ``order == "random"``.
+        seed: Non-negative RNG seed when ``order == "random"``.
+        plot_path: Optional ``.svg`` or ``.png`` path for the evidence plot.
+        as_json: Whether to emit JSON instead of a human-readable summary.
+
+    Raises:
+        click.BadParameter: If ``--n-orders``, ``--seed``, or ``--plot``
+            extension is invalid (exits with code 2).
+        click.UsageError: If ``--plot`` is combined with ``--order random``
+            (exits with code 2).
+
+    Side effects:
+        Prints replay output to stdout (or error text to stderr), optionally
+        writes an evidence plot file, and exits with code 1 on runtime errors.
+    """
     if order == "random" and n_orders < 1:
         raise click.BadParameter("must be an integer >= 1.", param_hint="'--n-orders'")
     if order == "random" and seed < 0:
@@ -355,7 +489,22 @@ def report_command(
     output_dir: Path | None,
     no_plot: bool,
 ) -> None:
-    """Generate a self-contained HTML report and CSV summary."""
+    """Generate a self-contained HTML report and CSV summary.
+
+    \f
+    Args:
+        ctx: Click context (optionally carrying ``ctx.obj["evaluator"]``).
+        study: Study directory path.
+        sample: Whether to report on the bundled offline sample instead of
+            ``study``.
+        output_dir: Optional destination directory for report outputs.
+        no_plot: When ``True``, omit the inline SVG plot from ``report.html``.
+
+    Side effects:
+        Creates the output folder and writes ``report.html`` and
+        ``summary.csv`` atomically, prints output paths to stdout (or errors
+        to stderr), and exits with code 1 on failure.
+    """
     try:
         files = run_report(
             study=study,

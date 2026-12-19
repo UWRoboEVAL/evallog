@@ -161,10 +161,10 @@ def _make_traj(
 
 def test_resolve_evaluator_explicit_default_fallback_and_missing(monkeypatch):
     """resolve_evaluator handles explicit, default, alternate name, and missing."""
+
     def sentinel(pairs, **_kwargs):
-        return _make_traj(
-            len(pairs), decision=DECISION_KEEP_GOING, stopping_point=None
-        )
+        return _make_traj(len(pairs), decision=DECISION_KEEP_GOING, stopping_point=None)
+
     assert resolve_evaluator(sentinel) is sentinel
     assert resolve_evaluator() is evaluate_sequence
 
@@ -172,7 +172,9 @@ def test_resolve_evaluator_explicit_default_fallback_and_missing(monkeypatch):
     monkeypatch.setattr(
         cli_mod.importlib,
         "import_module",
-        lambda name: fake_stats if name == "evallog.stats" else importlib.import_module(name),
+        lambda name: (
+            fake_stats if name == "evallog.stats" else importlib.import_module(name)
+        ),
     )
     assert resolve_evaluator() is sentinel
 
@@ -180,7 +182,9 @@ def test_resolve_evaluator_explicit_default_fallback_and_missing(monkeypatch):
     monkeypatch.setattr(
         cli_mod.importlib,
         "import_module",
-        lambda name: empty_stats if name == "evallog.stats" else importlib.import_module(name),
+        lambda name: (
+            empty_stats if name == "evallog.stats" else importlib.import_module(name)
+        ),
     )
     with pytest.raises(StudyError, match=r"evallog\.stats"):
         resolve_evaluator()
@@ -258,7 +262,9 @@ def test_cli_replay_sample_plain_and_json_parity():
     plain = _run_cli("replay", "--sample")
     assert plain.exit_code == 0
     assert plain.stderr == ""
-    assert "Study: libero-sample | baseline: pi05_base | order: original" in plain.stdout
+    assert (
+        "Study: libero-sample | baseline: pi05_base | order: original" in plain.stdout
+    )
     assert "pi05_nas50 | libero_10_0:" in plain.stdout
     assert "stop=" in plain.stdout
     assert "agrees=" in plain.stdout
@@ -365,8 +371,14 @@ def test_cli_replay_formats_no_data_undecided_and_disagreement(tmp_path):
         "replay", "--study", str(folder), obj={"evaluator": disagree_on_truncation}
     )
     assert orig.exit_code == 0
-    assert "empty_pol | t1: no data (stop=undecided, pairs=0/0, saved=0, agrees=n/a)" in orig.stdout
-    assert "active_pol | t1: inconclusive (stop=undecided, pairs=4/8, saved=0, agrees=no)" in orig.stdout
+    assert (
+        "empty_pol | t1: no data (stop=undecided, pairs=0/0, saved=0, agrees=n/a)"
+        in orig.stdout
+    )
+    assert (
+        "active_pol | t1: inconclusive (stop=undecided, pairs=4/8, saved=0, agrees=no)"
+        in orig.stdout
+    )
 
     rand = _run_cli(
         "replay",
@@ -382,7 +394,10 @@ def test_cli_replay_formats_no_data_undecided_and_disagreement(tmp_path):
     )
     assert rand.exit_code == 0
     assert "empty_pol | t1: no data (0 pairs)" in rand.stdout
-    assert "active_pol | t1: settled=0/5, undecided=5, stop(min/med/max)=none" in rand.stdout
+    assert (
+        "active_pol | t1: settled=0/5, undecided=5, stop(min/med/max)=none"
+        in rand.stdout
+    )
     assert "agree=0.0%" in rand.stdout
 
 
@@ -405,9 +420,7 @@ def test_cli_replay_plot_option_plain_and_json(tmp_path):
     assert parsed["study"]["study_id"] == "libero-sample"
 
 
-def test_cli_replay_default_cwd_injected_evaluator_and_read_only(
-    tmp_path, monkeypatch
-):
+def test_cli_replay_default_cwd_injected_evaluator_and_read_only(tmp_path, monkeypatch):
     """Default --study uses CWD, honors ctx.obj evaluator, and never writes files."""
     study = _build_study_with_pairs(tmp_path, "cwd_study", n_pairs=6)
     before = _snapshot(study)
@@ -544,7 +557,9 @@ def test_cli_replay_runtime_errors_exit_1(tmp_path, monkeypatch):
     def failing_eval(pairs, **_kwargs):
         raise ValueError("engine refused differences")
 
-    err_eval = _run_cli("replay", "--study", str(study), obj={"evaluator": failing_eval})
+    err_eval = _run_cli(
+        "replay", "--study", str(study), obj={"evaluator": failing_eval}
+    )
     assert err_eval.exit_code == 1
     assert err_eval.stdout == ""
     assert err_eval.stderr == "Error: engine refused differences\n"
@@ -552,9 +567,7 @@ def test_cli_replay_runtime_errors_exit_1(tmp_path, monkeypatch):
     blocker = tmp_path / "blocker_file"
     blocker.write_text("not a directory", encoding="utf-8")
     unwritable_plot = blocker / "plot.svg"
-    err_plot = _run_cli(
-        "replay", "--study", str(study), "--plot", str(unwritable_plot)
-    )
+    err_plot = _run_cli("replay", "--study", str(study), "--plot", str(unwritable_plot))
     assert err_plot.exit_code == 1
     assert err_plot.stdout == ""
     assert err_plot.stderr.startswith("Error:")

@@ -181,24 +181,63 @@ class ReportFiles:
 
 
 def _esc(value: object) -> str:
-    """HTML-escape any value as string."""
+    """HTML-escape any value as a safe string.
+
+    Args:
+        value: Arbitrary Python value converted via ``str`` and escaped.
+
+    Returns:
+        HTML-escaped text with quotes escaped.
+    """
     return html.escape(str(value), quote=True)
 
 
 def _format_interval_cell(row: ComparisonRow) -> str:
-    """Format interval bounds for the HTML status table."""
+    """Format interval bounds for the HTML status table.
+
+    Args:
+        row: Comparison summary row containing optional ``lower`` and ``upper``.
+
+    Returns:
+        Formatted interval ``"[+0.100, +0.200]"`` or an em-dash ``"—"`` when
+        no bounds exist.
+    """
     if row.lower is None or row.upper is None:
         return "—"
     return f"[{row.lower:+.3f}, {row.upper:+.3f}]"
 
 
 def _format_csv_float(value: float | None) -> str:
-    """Format an optional float consistently for CSV cells."""
+    """Format an optional float consistently for CSV cells.
+
+    Args:
+        value: Float bound to format, or ``None``.
+
+    Returns:
+        Six-decimal string when ``value`` is present, or ``""`` when ``None``.
+    """
     return "" if value is None else f"{value:.6f}"
 
 
 def _write_bytes_atomic(path: Path, payload: bytes) -> Path:
-    """Write ``payload`` to ``path`` via a temporary file so failures leave no partial."""
+    """Write ``payload`` to ``path`` via a temporary file in the same directory.
+
+    Args:
+        path: Destination file path.
+        payload: Raw bytes to write atomically.
+
+    Returns:
+        Resolved ``Path`` written to disk.
+
+    Raises:
+        OSError: If directory creation, temporary write, or ``os.replace``
+            fails.
+
+    Side effects:
+        Creates missing parent directories, writes a temporary file beside
+        ``path``, atomically replaces ``path`` via ``os.replace``, and deletes
+        the temporary file if an error occurs before replacement.
+    """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Path | None = None
@@ -221,12 +260,34 @@ def _write_bytes_atomic(path: Path, payload: bytes) -> Path:
 
 
 def _write_text_atomic(path: Path, content: str) -> Path:
-    """Write UTF-8 text atomically to ``path``."""
+    """Write UTF-8 text atomically to ``path``.
+
+    Args:
+        path: Destination file path.
+        content: UTF-8 string payload.
+
+    Returns:
+        ``Path`` to the written file.
+
+    Raises:
+        OSError: If creating directories or replacing the file fails.
+
+    Side effects:
+        Creates parent directories if missing and atomically replaces ``path``
+        on disk.
+    """
     return _write_bytes_atomic(Path(path), content.encode("utf-8"))
 
 
 def render_csv_summary(data: ReportData) -> str:
-    """Render the machine-readable CSV summary table (REP-12)."""
+    """Render the machine-readable CSV summary table (REP-12).
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        UTF-8 CSV text with ``CSV_FIELDS`` header and one row per comparison.
+    """
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=CSV_FIELDS, lineterminator="\n")
     writer.writeheader()
@@ -255,15 +316,31 @@ def render_csv_summary(data: ReportData) -> str:
 
 
 def write_csv_summary(data: ReportData, path: str | Path) -> Path:
-    """Atomically write the CSV summary table to ``path`` (REP-12)."""
+    """Atomically write the CSV summary table to ``path`` (REP-12).
+
+    Args:
+        data: Structured report payload.
+        path: Destination ``.csv`` file path.
+
+    Returns:
+        ``Path`` of the written CSV file.
+
+    Side effects:
+        Creates parent directories if missing and atomically writes ``path``.
+    """
     return _write_text_atomic(Path(path), render_csv_summary(data))
 
 
 def _render_takeaways_section(data: ReportData) -> str:
-    """Render plain-language one-sentence conclusions for every comparison."""
-    items = "\n".join(
-        f"      <li>{_esc(row.conclusion)}</li>" for row in data.rows
-    )
+    """Render plain-language one-sentence conclusions for every comparison.
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        HTML ``<section>`` snippet summarizing study guarantees and conclusions.
+    """
+    items = "\n".join(f"      <li>{_esc(row.conclusion)}</li>" for row in data.rows)
     return (
         '  <section aria-labelledby="conclusions-heading">\n'
         '    <h2 id="conclusions-heading">Conclusions</h2>\n'
@@ -281,7 +358,14 @@ def _render_takeaways_section(data: ReportData) -> str:
 
 
 def _render_policy_overview_section(data: ReportData) -> str:
-    """Render descriptive per-policy totals across all study tasks."""
+    """Render descriptive per-policy totals across all study tasks.
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        HTML ``<section>`` containing the per-policy decision counts table.
+    """
     rows_html = []
     for item in data.policy_overviews:
         rows_html.append(
@@ -326,7 +410,14 @@ def _render_policy_overview_section(data: ReportData) -> str:
 
 
 def _render_comparison_table_section(data: ReportData) -> str:
-    """Render one row per comparison, keeping undecided and no-data rows visible."""
+    """Render one row per comparison, keeping undecided and no-data rows visible.
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        HTML ``<section>`` containing the full comparison status table.
+    """
     rows_html = []
     for row in data.rows:
         label, css_class = _BADGE_META[row.decision]
@@ -373,7 +464,15 @@ def _render_comparison_table_section(data: ReportData) -> str:
 
 
 def _render_plot_section(embedded_plot_html: str | None) -> str:
-    """Render the inline evidence plot block when provided."""
+    """Render the inline evidence plot block when provided.
+
+    Args:
+        embedded_plot_html: Inline SVG markup or ``<img>`` tag, or ``None`` when
+            omitted.
+
+    Returns:
+        HTML ``<section>`` wrapping the embedded plot or a fallback notice.
+    """
     inner = (
         embedded_plot_html
         if embedded_plot_html is not None
@@ -388,7 +487,14 @@ def _render_plot_section(embedded_plot_html: str | None) -> str:
 
 
 def _render_failure_modes_section(data: ReportData) -> str:
-    """Render failure-mode counts per policy or 'None recorded' when empty."""
+    """Render failure-mode counts per policy or 'None recorded' when empty.
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        HTML ``<section>`` listing failure-mode frequencies per policy.
+    """
     if not data.failure_summary.has_failures:
         return (
             '  <section aria-labelledby="failures-heading">\n'
@@ -442,7 +548,14 @@ def _render_failure_modes_section(data: ReportData) -> str:
 
 
 def _render_method_section(data: ReportData) -> str:
-    """Render study rules and citable statistical method details."""
+    """Render study rules and citable statistical method details.
+
+    Args:
+        data: Structured report payload.
+
+    Returns:
+        HTML ``<section>`` detailing study parameters, guarantee, and citation.
+    """
     m = data.method_summary
     rules = [
         ("Study ID", m.study_id),
@@ -481,7 +594,17 @@ def render_html_report(
     *,
     embedded_plot_html: str | None = None,
 ) -> str:
-    """Render a self-contained, accessible HTML report (REP-11)."""
+    """Render a self-contained, accessible HTML report (REP-11).
+
+    Args:
+        data: Structured report payload.
+        embedded_plot_html: Optional inline SVG or base64 PNG markup for the
+            evidence plot section.
+
+    Returns:
+        Complete self-contained HTML5 document string with inline CSS and no
+        external asset references.
+    """
     generated_iso = data.generated_at.isoformat(timespec="seconds")
     sections = "\n".join(
         [
@@ -523,7 +646,20 @@ def write_html_report(
     *,
     embedded_plot_html: str | None = None,
 ) -> Path:
-    """Atomically write the self-contained HTML report to ``path`` (REP-11)."""
+    """Atomically write the self-contained HTML report to ``path`` (REP-11).
+
+    Args:
+        data: Structured report payload.
+        path: Destination ``.html`` file path.
+        embedded_plot_html: Optional inline plot markup passed to
+            ``render_html_report``.
+
+    Returns:
+        ``Path`` of the written HTML file.
+
+    Side effects:
+        Creates parent directories if missing and atomically writes ``path``.
+    """
     content = render_html_report(data, embedded_plot_html=embedded_plot_html)
     return _write_text_atomic(Path(path), content)
 
@@ -540,10 +676,33 @@ def generate_report(
     include_plot: bool = True,
     generated_at: datetime | None = None,
 ) -> ReportFiles:
-    """Build report data and write both HTML and CSV outputs atomically."""
-    data = build_report_data(
-        config, statuses, trials, generated_at=generated_at
-    )
+    """Build report data and write both HTML and CSV outputs atomically.
+
+    Args:
+        config: Verified study settings.
+        statuses: Comparison outcomes (including trajectories when plotting).
+        trials: Recorded ``Trial`` records for failure-mode aggregation.
+        output_dir: Destination folder for HTML and CSV files.
+        html_filename: Output HTML filename inside ``output_dir``.
+        csv_filename: Output CSV filename inside ``output_dir``.
+        embedded_plot_html: Optional caller-provided inline plot markup.
+        include_plot: When ``True`` and step trajectories exist, renders and
+            embeds an inline SVG evidence plot if ``embedded_plot_html`` is
+            ``None``.
+        generated_at: Optional generation timestamp (defaults to UTC now).
+
+    Returns:
+        ``ReportFiles`` pointing to the written HTML/CSV paths and ``ReportData``.
+
+    Raises:
+        ValueError: If ``statuses`` has invalid or duplicate comparisons.
+        OSError: If creating ``output_dir`` or writing either file fails.
+
+    Side effects:
+        Creates ``output_dir`` if missing and atomically writes both
+        ``html_filename`` and ``csv_filename`` on disk.
+    """
+    data = build_report_data(config, statuses, trials, generated_at=generated_at)
     plot_html = embedded_plot_html
     if (
         plot_html is None

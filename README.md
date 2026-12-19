@@ -34,6 +34,7 @@ flowchart LR
     Status["evallog status<br/>STOP / keep going + exit code 0/3/4"]
     Replay["evallog replay<br/>original or random orders + plot"]
     Report["evallog report<br/>report.html + summary.csv + SVG"]
+    Dash["evallog dashboard<br/>local Streamlit UI (optional)"]
 
     Init --> Live
     Init --> Bulk
@@ -43,6 +44,8 @@ flowchart LR
     Stats --> Status
     Stats --> Replay
     Stats --> Report
+    Store --> Dash
+    Stats --> Dash
 ```
 
 1. **Lock study rules upfront:** `evallog init` writes `study.yaml` and verifies its SHA-256 fingerprint (`study.yaml.sha256`) on every read.

@@ -130,7 +130,7 @@ def interval_reset_pair(trajectory: ComparisonTrajectory) -> int | None:
         The ``pair_index`` of the first step whose lower limit is below, or
         whose upper limit is above, the one of the step before.
     """
-    for previous, step in zip(trajectory.steps, trajectory.steps[1:]):
+    for previous, step in zip(trajectory.steps, trajectory.steps[1:], strict=False):
         if step.lower < previous.lower or step.upper > previous.upper:
             return step.pair_index
     return None
@@ -224,8 +224,10 @@ def format_status_table(
         for status in statuses
     ]
     widths = [max(len(row[i]) for row in cells) for i in range(5)] if cells else []
-    for status, row in zip(statuses, cells):
-        padded = " | ".join(cell.ljust(width) for cell, width in zip(row, widths))
+    for status, row in zip(statuses, cells, strict=True):
+        padded = " | ".join(
+            cell.ljust(width) for cell, width in zip(row, widths, strict=True)
+        )
         prefix = "      " if status.decision in OPEN_DECISIONS else "STOP  "
         lines.append((prefix + padded).rstrip())
         lines.append("      " + format_conclusion(config, status))

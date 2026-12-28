@@ -820,7 +820,7 @@ def replay_study(
 
     seed_seq = np.random.SeedSequence(seed)
     children = seed_seq.spawn(len(config.comparisons))
-    for (policy, task), child_seq in zip(config.comparisons, children):
+    for (policy, task), child_seq in zip(config.comparisons, children, strict=True):
         comp_seed = int(child_seq.generate_state(1, dtype=np.uint32)[0])
         results.append(
             replay_comparison(

@@ -401,7 +401,7 @@ def _log_page(st, study_dir: str, config: StudyConfig, trials: list[Trial]) -> N
         if config.metric == "progress":
             left.text_input("Progress (0 to 1)", key="progress")
         for column, label, success in zip(
-            st.columns(2), ("✓ Success", "✗ Failure"), (True, False)
+            st.columns(2), ("✓ Success", "✗ Failure"), (True, False), strict=True
         ):
             column.form_submit_button(
                 label,
@@ -433,7 +433,9 @@ def _status_page(st, config: StudyConfig, trials: list[Trial]) -> None:
     st.header("Status")
     statuses = compute_status(config, trials)
     counts = decision_counts(statuses)
-    for column, (name, count) in zip(st.columns(len(counts)), counts.items()):
+    for column, (name, count) in zip(
+        st.columns(len(counts)), counts.items(), strict=True
+    ):
         column.metric(name, count)
     st.dataframe(status_rows(statuses), hide_index=True)
     for warning in status_warnings(statuses):

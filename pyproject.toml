@@ -43,6 +43,10 @@ evallog = "evallog.cli:main"
 [tool.setuptools.package-data]
 evallog = ["sample_data/*"]
 
+[tool.ruff.lint]
+# Added to the default rules of the ruff version pinned in environment.yaml.
+extend-select = ["B905"]
+
 [tool.pytest.ini_options]
 markers = [
     "slow: simulation checks of the error rate (about 45 seconds); skip with -m 'not slow'",

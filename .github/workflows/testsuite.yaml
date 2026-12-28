@@ -1,6 +1,9 @@
 name: Tests
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     env:
@@ -9,6 +12,7 @@ jobs:
       OS: ${{ matrix.os }}
     name: Testing
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     defaults:
       run:
         # Adding -l {0} helps ensure conda can be found properly.
@@ -17,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.12"]
+        python-version: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -44,8 +48,13 @@ jobs:
       - name: Install
         run: pip install --no-deps .
 
-      - name: Check Style
-        run: ruff check src tests
+      # Two steps: this shell has no -e, so a failing first command in a
+      # shared step would be hidden by a passing second one.
+      - name: Check Lint
+        run: ruff check .
+
+      - name: Check Format
+        run: ruff format --check .
 
       - name: Run Tests
-        run: pytest --cov=evallog --cov-report=term-missing
+        run: pytest --cov=evallog --cov-report=term-missing --cov-fail-under=90

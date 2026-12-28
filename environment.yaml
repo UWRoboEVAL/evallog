@@ -11,5 +11,9 @@ dependencies:
   - click<9
   - pytest
   - pytest-cov
-  - ruff
+  # Needed to run the dashboard tests; an optional extra for users.
+  - streamlit
+  # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
+  - ruff=0.17.8
+  - pre-commit
   - pip

@@ -60,7 +60,9 @@ conda activate evallog
 pip install --no-deps -e .
 ```
 
-Run the tests with `pytest` and lint checks with `ruff check src tests`.
+Run the tests with `pytest`, the lint checks with `ruff check .`, and the format check with `ruff format --check .` (`ruff format .` fixes the formatting). CI runs the same three commands on Python 3.12 and 3.13.
+
+Optionally, run `pre-commit install` once to have the same checks run on every commit. If you created the environment before these tools were added, update it with `conda env update -f environment.yaml`.
 
 ## Quick start
 

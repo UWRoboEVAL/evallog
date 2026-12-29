@@ -27,12 +27,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      # environment.yaml pins Python 3.12 for local use. setup-miniconda's
+      # python-version input adds a second pin instead of replacing that one,
+      # which cannot be solved, so write a copy with this job's version.
+      - name: Set Python version in environment file
+        shell: bash
+        run: sed "s/python=3.12/python=${PYTHON}/" environment.yaml > ci-environment.yaml
+
       - name: Setup Miniconda
         uses: conda-incubator/setup-miniconda@v3
         with:
           miniforge-version: latest
-          python-version: ${{ env.PYTHON }}
-          environment-file: environment.yaml
+          environment-file: ci-environment.yaml
           activate-environment: ${{ env.ENV_NAME }}
           conda-remove-defaults: "true"
 

@@ -34,6 +34,7 @@ UNDECIDED_DECISIONS: frozenset[str] = frozenset(
     }
 )
 VALID_DECISIONS: frozenset[str] = CONCLUSIVE_DECISIONS | UNDECIDED_DECISIONS
+OPEN_DECISIONS: frozenset[str] = frozenset({DECISION_KEEP_GOING, DECISION_NO_DATA})
 
 
 def validate_supported_correction(correction: str) -> None:

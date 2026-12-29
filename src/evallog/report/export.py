@@ -30,6 +30,7 @@ from evallog.report.summary import (
     build_report_data,
 )
 from evallog.schema import Trial
+from evallog.status import format_interval
 from evallog.study import StudyConfig
 
 CSV_FIELDS: tuple[str, ...] = (
@@ -202,9 +203,7 @@ def _format_interval_cell(row: ComparisonRow) -> str:
         Formatted interval ``"[+0.100, +0.200]"`` or an em-dash ``"—"`` when
         no bounds exist.
     """
-    if row.lower is None or row.upper is None:
-        return "—"
-    return f"[{row.lower:+.3f}, {row.upper:+.3f}]"
+    return format_interval(row.lower, row.upper, missing="—")
 
 
 def _format_csv_float(value: float | None) -> str:

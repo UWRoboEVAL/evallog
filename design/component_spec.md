@@ -229,7 +229,7 @@ Trial rules in `schema.py`:
 | `status.py` | `format_status_table(config, statuses)`, `status_to_json(config, statuses)`, `exit_code(statuses)` | Terminal table, JSON text, exit code | CLI-1, CLI-2 |
 | `cli.py` | `evallog status` | Loads the study with `load_verified_study`, calls `status.py`, prints, exits | CLI-1, CLI-2 |
 
-Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `extract_paired_trials` (`replay.py`); `PairedTrial`, `StepRecord`, `ComparisonTrajectory` and the six decision strings (`model.py`); `ComparisonStatus`, `status_from_trajectory`, `format_conclusion` and `OPEN_DECISIONS` (`report/summary.py`).
+Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `extract_paired_trials` (`replay.py`); `PairedTrial`, `StepRecord`, `ComparisonTrajectory` and the six decision strings (`model.py`); `ComparisonStatus`, `status_from_trajectory` and `format_conclusion` (`status.py`); `OPEN_DECISIONS` (`model.py`).
 
 **Inputs**
 

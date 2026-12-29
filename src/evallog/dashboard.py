@@ -29,7 +29,7 @@ from evallog.replay import (
     DECISION_NO_DATA,
     order_trials_chronologically,
 )
-from evallog.report.plots import _DECISION_STYLES, render_evidence_plot_png
+from evallog.report.plots import DECISION_STYLES, render_evidence_plot_png
 from evallog.report.summary import (
     OPEN_DECISIONS,
     ComparisonStatus,
@@ -37,7 +37,8 @@ from evallog.report.summary import (
     format_conclusion,
 )
 from evallog.schema import FIELDS, SOURCES, Trial
-from evallog.status import _interval_cell, _warnings, compute_status
+from evallog.status import comparison_warnings, compute_status
+from evallog.status import format_interval as format_bounds
 from evallog.store import StoreError, trial_to_row
 from evallog.study import StudyConfig, StudyError, load_verified_study
 
@@ -144,7 +145,7 @@ def decision_label(status: ComparisonStatus) -> str:
     Returns:
         The label; a settled decision starts with ``STOP:``.
     """
-    label = f"{_DECISION_STYLES[status.decision].prefix} {status.decision}"
+    label = f"{DECISION_STYLES[status.decision].prefix} {status.decision}"
     return f"STOP: {label}" if is_stopped(status) else label
 
 
@@ -157,7 +158,7 @@ def format_interval(status: ComparisonStatus) -> str:
     Returns:
         Text such as ``[-0.100, +0.200]``, or ``no interval``.
     """
-    return _interval_cell(status.lower, status.upper)
+    return format_bounds(status.lower, status.upper)
 
 
 def status_rows(statuses: Sequence[ComparisonStatus]) -> list[dict[str, object]]:
@@ -210,7 +211,7 @@ def status_warnings(statuses: Sequence[ComparisonStatus]) -> list[str]:
     return [
         f"{status.policy} | {status.task}: {message}"
         for status in statuses
-        for message in _warnings(status)
+        for message in comparison_warnings(status)
     ]
 
 

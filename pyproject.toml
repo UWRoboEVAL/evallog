@@ -51,3 +51,54 @@ extend-select = ["B905"]
 markers = [
     "slow: simulation checks of the error rate (about 45 seconds); skip with -m 'not slow'",
 ]
+
+[tool.importlinter]
+root_package = "evallog"
+
+# Top to bottom: a module may import from the layers below it, never above.
+# "|" separates modules of one layer that must not import each other.
+# The entries in ignore_imports are known violations still to be fixed;
+# remove an entry when its import is gone.
+[[tool.importlinter.contracts]]
+name = "Layers of evallog"
+type = "layers"
+containers = ["evallog"]
+exhaustive = true
+layers = [
+    "cli | dashboard",
+    "report | io",
+    "status",
+    "logger",
+    "replay",
+    "study",
+    "store",
+    "stats",
+    "model | schema",
+]
+ignore_imports = [
+    "evallog.status -> evallog.report.summary",
+]
+
+[[tool.importlinter.contracts]]
+name = "Layers inside evallog.report"
+type = "layers"
+containers = ["evallog.report"]
+layers = [
+    "export",
+    "plots",
+    "summary",
+]
+ignore_imports = [
+    "evallog.report.plots -> evallog.report.export",
+]
+
+[[tool.importlinter.contracts]]
+name = "Modules below stats do not import it"
+type = "forbidden"
+source_modules = [
+    "evallog.study",
+    "evallog.store",
+    "evallog.schema",
+    "evallog.model",
+]
+forbidden_modules = ["evallog.stats"]

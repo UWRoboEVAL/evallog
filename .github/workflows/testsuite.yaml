@@ -62,5 +62,8 @@ jobs:
       - name: Check Format
         run: ruff format --check .
 
+      - name: Check Import Layers
+        run: lint-imports
+
       - name: Run Tests
         run: pytest --cov=evallog --cov-report=term-missing --cov-fail-under=90

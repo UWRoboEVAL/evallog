@@ -57,8 +57,6 @@ root_package = "evallog"
 
 # Top to bottom: a module may import from the layers below it, never above.
 # "|" separates modules of one layer that must not import each other.
-# The entries in ignore_imports are known violations still to be fixed;
-# remove an entry when its import is gone.
 [[tool.importlinter.contracts]]
 name = "Layers of evallog"
 type = "layers"
@@ -83,10 +81,7 @@ containers = ["evallog.report"]
 layers = [
     "export",
     "plots",
-    "summary",
-]
-ignore_imports = [
-    "evallog.report.plots -> evallog.report.export",
+    "summary | _files",
 ]
 
 [[tool.importlinter.contracts]]

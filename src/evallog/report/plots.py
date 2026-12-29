@@ -32,7 +32,7 @@ from evallog.replay import (
     SingleReplayResult,
     StudyReplaySummary,
 )
-from evallog.report.export import _write_bytes_atomic
+from evallog.report._files import write_bytes_atomic
 from evallog.report.summary import ComparisonStatus, status_from_replay
 from evallog.study import StudyConfig
 
@@ -511,7 +511,7 @@ def write_evidence_plot(
         raise ValueError(
             f"Unsupported plot file extension {target.suffix!r}; use '.svg' or '.png'."
         )
-    return _write_bytes_atomic(target, payload)
+    return write_bytes_atomic(target, payload)
 
 
 def write_replay_evidence_plot(

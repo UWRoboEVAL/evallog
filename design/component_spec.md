@@ -487,7 +487,7 @@ All four components build in layers around three fixed contracts (`Trial` in `sr
    - `replay.py` defines shared pairing (`extract_paired_trials`), `original`/`random` replay (`replay_comparison`, `replay_study`), and offline `sample_data/`.
    - `stats/` (`cs.py`, `decision.py`, `engine.py`) implements `betting_cs` (verified against `confseq` fixtures and simulations), `decide_step`, and `evaluate_sequence`, plus `status.py` (`compute_status`, `format_status_table`, `status_to_json`, exit codes `0`/`3`/`4`).
 4. **Reporting, Plotting, Dashboard & Unified CLI (`Report and dashboard` + shared `cli.py`):**
-   - `report/` (`summary.py`, `plots.py`, `export.py`) computes `ReportData`, Okabe-Ito small-multiples SVG/PNG plots, and atomic self-contained `report.html` + `summary.csv`.
+   - `report/` (`summary.py`, `plots.py`, `export.py`, `_files.py`) computes `ReportData`, Okabe-Ito small-multiples SVG/PNG plots, and atomic self-contained `report.html` + `summary.csv`.
    - `dashboard.py` provides the optional local Streamlit UI (`evallog[dashboard]`) reusing `load_verified_study`, `log_trial`, `compute_status`, and `render_evidence_plot_png`.
    - `cli.py` exposes `init`, `add`, `import`, `status`, `replay`, `report`, and `dashboard` over a single Click CLI.
 5. **Verification & Deferred Scope:** Automated `pytest` suites (including `@pytest.mark.slow` error-rate simulations), `ruff check .`, `ruff format --check .`, and `lint-imports` run in CI on Python 3.12 and 3.13. Future Version items (`correction: fdr` / e-BH, trial corrections, and paper-count confidence intervals) remain cleanly decoupled beyond this release.

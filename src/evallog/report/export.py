@@ -8,8 +8,6 @@ from __future__ import annotations
 import csv
 import html
 import io
-import os
-import tempfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -23,6 +21,8 @@ from evallog.replay import (
     DECISION_NO_DATA,
     DECISION_NO_DIFF,
 )
+from evallog.report._files import write_text_atomic
+from evallog.report.plots import render_evidence_plot_html
 from evallog.report.summary import (
     ComparisonRow,
     ComparisonStatus,
@@ -30,6 +30,7 @@ from evallog.report.summary import (
     build_report_data,
 )
 from evallog.schema import Trial
+from evallog.status import format_interval
 from evallog.study import StudyConfig
 
 CSV_FIELDS: tuple[str, ...] = (
@@ -202,9 +203,7 @@ def _format_interval_cell(row: ComparisonRow) -> str:
         Formatted interval ``"[+0.100, +0.200]"`` or an em-dash ``"—"`` when
         no bounds exist.
     """
-    if row.lower is None or row.upper is None:
-        return "—"
-    return f"[{row.lower:+.3f}, {row.upper:+.3f}]"
+    return format_interval(row.lower, row.upper, missing="—")
 
 
 def _format_csv_float(value: float | None) -> str:
@@ -217,66 +216,6 @@ def _format_csv_float(value: float | None) -> str:
         Six-decimal string when ``value`` is present, or ``""`` when ``None``.
     """
     return "" if value is None else f"{value:.6f}"
-
-
-def _write_bytes_atomic(path: Path, payload: bytes) -> Path:
-    """Write ``payload`` to ``path`` via a temporary file in the same directory.
-
-    Args:
-        path: Destination file path.
-        payload: Raw bytes to write atomically.
-
-    Returns:
-        Resolved ``Path`` written to disk.
-
-    Raises:
-        OSError: If directory creation, temporary write, or ``os.replace``
-            fails.
-
-    Side effects:
-        Creates missing parent directories, writes a temporary file beside
-        ``path``, atomically replaces ``path`` via ``os.replace``, and deletes
-        the temporary file if an error occurs before replacement.
-    """
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=target.parent,
-            prefix=f".{target.stem}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            tmp_path = Path(handle.name)
-            handle.write(payload)
-        os.replace(tmp_path, target)
-    except BaseException:
-        if tmp_path is not None and tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
-    return target
-
-
-def _write_text_atomic(path: Path, content: str) -> Path:
-    """Write UTF-8 text atomically to ``path``.
-
-    Args:
-        path: Destination file path.
-        content: UTF-8 string payload.
-
-    Returns:
-        ``Path`` to the written file.
-
-    Raises:
-        OSError: If creating directories or replacing the file fails.
-
-    Side effects:
-        Creates parent directories if missing and atomically replaces ``path``
-        on disk.
-    """
-    return _write_bytes_atomic(Path(path), content.encode("utf-8"))
 
 
 def render_csv_summary(data: ReportData) -> str:
@@ -328,7 +267,7 @@ def write_csv_summary(data: ReportData, path: str | Path) -> Path:
     Side effects:
         Creates parent directories if missing and atomically writes ``path``.
     """
-    return _write_text_atomic(Path(path), render_csv_summary(data))
+    return write_text_atomic(Path(path), render_csv_summary(data))
 
 
 def _render_takeaways_section(data: ReportData) -> str:
@@ -661,7 +600,7 @@ def write_html_report(
         Creates parent directories if missing and atomically writes ``path``.
     """
     content = render_html_report(data, embedded_plot_html=embedded_plot_html)
-    return _write_text_atomic(Path(path), content)
+    return write_text_atomic(Path(path), content)
 
 
 def generate_report(
@@ -709,8 +648,6 @@ def generate_report(
         and include_plot
         and any(s.trajectory is not None and s.trajectory.steps for s in statuses)
     ):
-        from evallog.report.plots import render_evidence_plot_html
-
         plot_html = render_evidence_plot_html(config, statuses, fmt="svg")
 
     out_dir = Path(output_dir)

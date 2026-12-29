@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 import evallog.cli as cli_mod
-import evallog.report.export as export_mod
+import evallog.report._files as files_mod
 from evallog.cli import main, run_report
 from evallog.logger import log_trial
 from evallog.replay import (
@@ -301,7 +301,7 @@ def test_write_html_csv_atomic_and_failure_cleanup(tmp_path, monkeypatch):
     def boom(_src, _dst):
         raise OSError("simulated replace failure")
 
-    monkeypatch.setattr(export_mod.os, "replace", boom)
+    monkeypatch.setattr(files_mod.os, "replace", boom)
     with pytest.raises(OSError, match="simulated replace failure"):
         write_csv_summary(data, csv_path)
 

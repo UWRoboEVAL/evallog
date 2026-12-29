@@ -15,5 +15,7 @@ dependencies:
   - streamlit
   # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
   - ruff=0.17.8
+  # Checks the import rules in pyproject.toml ([tool.importlinter]).
+  - import-linter=2.17
   - pre-commit
   - pip

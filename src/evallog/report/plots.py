@@ -32,7 +32,7 @@ from evallog.replay import (
     SingleReplayResult,
     StudyReplaySummary,
 )
-from evallog.report.export import _write_bytes_atomic
+from evallog.report._files import write_bytes_atomic
 from evallog.report.summary import ComparisonStatus, status_from_replay
 from evallog.study import StudyConfig
 
@@ -48,7 +48,7 @@ class _DecisionStyle:
 
 
 # Okabe-Ito colorblind-safe palette paired with distinct line styles and text prefixes.
-_DECISION_STYLES: dict[str, _DecisionStyle] = {
+DECISION_STYLES: dict[str, _DecisionStyle] = {
     DECISION_NEW_BETTER: _DecisionStyle("#0072B2", "-", "^", "[+]"),
     DECISION_BASELINE_BETTER: _DecisionStyle("#D55E00", "--", "v", "[-]"),
     DECISION_NO_DIFF: _DecisionStyle("#009E73", "-.", "s", "[=]"),
@@ -56,6 +56,7 @@ _DECISION_STYLES: dict[str, _DecisionStyle] = {
     DECISION_KEEP_GOING: _DecisionStyle("#334155", "-", "o", "[...]"),
     DECISION_NO_DATA: _DecisionStyle("#64748B", "--", "", "[0]"),
 }
+_DECISION_STYLES = DECISION_STYLES  # old private name, still imported by tests
 
 
 def _normalize_statuses(
@@ -313,7 +314,7 @@ def build_evidence_figure(
     for idx, status in enumerate(ordered):
         row, col = divmod(idx, ncols)
         ax = axes[row][col]
-        style = _DECISION_STYLES[status.decision]
+        style = DECISION_STYLES[status.decision]
 
         if status.trajectory is not None and status.trajectory.steps:
             _draw_trajectory_panel(ax, status, config, style)
@@ -510,7 +511,7 @@ def write_evidence_plot(
         raise ValueError(
             f"Unsupported plot file extension {target.suffix!r}; use '.svg' or '.png'."
         )
-    return _write_bytes_atomic(target, payload)
+    return write_bytes_atomic(target, payload)
 
 
 def write_replay_evidence_plot(

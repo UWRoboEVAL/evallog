@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from evallog.replay import (
+from evallog.model import (
     DECISION_BASELINE_BETTER,
     DECISION_NEW_BETTER,
     DECISION_NO_DIFF,

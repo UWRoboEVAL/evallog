@@ -31,6 +31,7 @@ from typing import Literal
 
 import yaml
 
+from evallog.model import is_plain_int as _is_plain_int
 from evallog.schema import FIELDS, Trial
 from evallog.store import load_trials_from_csv
 
@@ -104,18 +105,6 @@ class StudyError(Exception):
         """
         super().__init__(message)
         self.problems: list[str] = list(problems)
-
-
-def _is_plain_int(value: object) -> bool:
-    """Return True for integers, excluding bool.
-
-    Args:
-        value: Any value.
-
-    Returns:
-        True only for an int that is not a bool.
-    """
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _validate_non_empty_unique(items: Sequence[str], label: str) -> tuple[str, ...]:

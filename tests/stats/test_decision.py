@@ -26,12 +26,7 @@ from evallog.replay import (
 from evallog.stats.decision import decide_step
 
 DELTA = 0.10
-VALID_RESULTS = (
-    DECISION_NO_DIFF,
-    DECISION_NEW_BETTER,
-    DECISION_BASELINE_BETTER,
-    None
-)
+VALID_RESULTS = (DECISION_NO_DIFF, DECISION_NEW_BETTER, DECISION_BASELINE_BETTER, None)
 
 # Every interval [lower, upper] with both ends on a 0.05 grid from -1 to 1.
 GRID = [k / 20 for k in range(-20, 21)]
@@ -39,6 +34,7 @@ INTERVALS = [(lower, upper) for lower in GRID for upper in GRID if lower <= uppe
 
 
 # ----- smoke -----
+
 
 def test_runs():
     """
@@ -52,8 +48,8 @@ def test_runs():
     assert decide_step(-0.05, 0.05, DELTA) in VALID_RESULTS
 
 
-
 # ----- one-shot -----
+
 
 @pytest.mark.parametrize(
     ("lower", "upper", "expected"),
@@ -79,8 +75,8 @@ def test_known_intervals(lower, upper, expected):
     assert decide_step(lower, upper, DELTA) == expected
 
 
-    
 # ----- edge -----
+
 
 def test_inverted_interval():
     """
@@ -112,7 +108,6 @@ def test_nan(lower, upper):
     """
     with pytest.raises(ValueError, match="NaN"):
         decide_step(lower, upper, DELTA)
-
 
 
 # ----- pattern tests -----

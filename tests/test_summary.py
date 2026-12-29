@@ -175,7 +175,7 @@ def test_pattern_format_alpha_percent(alpha_values, alpha_value_results):
     reviewer: Kevinma0215
     category: pattern test
     """
-    for alpha, result in zip(alpha_values, alpha_value_results):
+    for alpha, result in zip(alpha_values, alpha_value_results, strict=True):
         assert format_alpha_percent(alpha) == result
         assert isinstance(result, str)
         assert result.endswith("%")

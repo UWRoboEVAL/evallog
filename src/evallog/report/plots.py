@@ -194,7 +194,7 @@ def _draw_trajectory_panel(
     xs = [step.pair_index for step in steps]
     lowers = [step.lower for step in steps]
     uppers = [step.upper for step in steps]
-    mids = [(lo + hi) / 2.0 for lo, hi in zip(lowers, uppers)]
+    mids = [(lo + hi) / 2.0 for lo, hi in zip(lowers, uppers, strict=True)]
 
     _draw_reference_lines(ax, config.delta, x_max=float(xs[-1]))
 

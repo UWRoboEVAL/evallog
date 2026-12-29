@@ -150,7 +150,7 @@ def _walk(
     ending depends on whether all ``max_trials`` pairs were used.
     """
     steps: list[StepRecord] = []
-    for index, (low, high) in enumerate(zip(lower, upper), start=1):
+    for index, (low, high) in enumerate(zip(lower, upper, strict=True), start=1):
         rule = decide_step(low, high, delta)
         if rule is not None:
             steps.append(StepRecord(index, low, high, rule))

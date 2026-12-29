@@ -26,6 +26,6 @@ This document defines the binding engineering, statistical, accessibility, and d
 
 ## 4. Engineering Quality & Documentation
 
-- **Testing & lint gate:** All tracked code changes must pass `ruff check src tests` and the full `pytest` suite (`pytest --cov=evallog` in CI) on a clean feature branch before merging into `main`.
+- **Testing & lint gate:** All tracked code changes must pass `ruff check .`, `ruff format --check .`, and the full `pytest` suite (`pytest --cov=evallog --cov-fail-under=90` in CI, on Python 3.12 and 3.13) on a clean feature branch before merging into `main`.
 - **Plain-language errors & warnings:** Input errors must report all problems in plain English, state allowed values, and return explicit exit codes (`1` for study/file/runtime errors, `2` for invalid arguments/data; `0`/`3`/`4` for `evallog status`).
 - **Human-reviewed documentation:** All documentation (`README.md`, `design/*.md`, `examples/*.md`, and public module/function docstrings) must be human-reviewed for clarity and verified against actual CLI/API behavior.

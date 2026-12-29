@@ -769,9 +769,7 @@ def test_cuts_to_max_trials(tmp_path):
     How: ``max_trials`` 3 and 5 pairs, completed in the order q0 to q4.
     Expected: the evaluator got exactly q0, q1, q2.
     """
-    folder, _, _ = create_study(
-        tmp_path, "cut", "base", ["new"], ["t"], max_trials=3
-    )
+    folder, _, _ = create_study(tmp_path, "cut", "base", ["new"], ["t"], max_trials=3)
     add_pairs(folder, "t", [(0, 1)] * 5)
     config, trials = load(folder)
     fake = RecordingEvaluator()
@@ -1103,7 +1101,7 @@ def test_stop_only_when_settled():
     with_stop = set()
     for decision in ALL_DECISIONS:
         text = format_status_table(DEMO_ONE, (status(decision, "p1", "cup"),))
-        (line, _), = rows(text)
+        ((line, _),) = rows(text)
         if line.startswith("STOP"):
             with_stop.add(decision)
         else:
@@ -1125,9 +1123,7 @@ def test_reason_under_row():
     """
     statuses = demo_statuses()
     lines = format_status_table(DEMO, statuses).splitlines()
-    row_numbers = [
-        number for number, line in enumerate(lines) if len(rows(line)) == 1
-    ]
+    row_numbers = [number for number, line in enumerate(lines) if len(rows(line)) == 1]
     assert len(row_numbers) == 3
     for number, one in zip(row_numbers, statuses, strict=True):
         reason = lines[number + 1]

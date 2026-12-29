@@ -1,0 +1,24 @@
+# Optional local checks: run `pre-commit install` once to enable them.
+# CI runs the ruff checks itself (see .github/workflows/testsuite.yaml).
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Keep in step with the ruff version in environment.yaml.
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-added-large-files
+        args: [--maxkb=2000]
+      - id: end-of-file-fixer
+        exclude: ^(data/|src/evallog/sample_data/)
+      - id: trailing-whitespace
+        exclude: ^(data/|src/evallog/sample_data/)

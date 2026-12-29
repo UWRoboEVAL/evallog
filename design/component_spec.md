@@ -212,7 +212,7 @@ Trial rules in `schema.py`:
 - Compute a betting confidence sequence for one comparison at alpha / K (STA-5).
 - Apply the decision rules in order after each pair, and keep the first decision (STA-6).
 - Report "no data" and "inconclusive" (STA-7).
-- Record the interval after each pair and the pair where the decision was reached, in the `ComparisonTrajectory` format of `replay.py` (STA-8).
+- Record the interval after each pair and the pair where the decision was reached, in the `ComparisonTrajectory` format of `model.py` (STA-8).
 - Check the interval against confseq and by simulation (STA-9).
 - Print the status table with STOP and a one-line reason (CLI-1), and give a JSON result and the exit code (CLI-2).
 
@@ -229,7 +229,7 @@ Trial rules in `schema.py`:
 | `status.py` | `format_status_table(config, statuses)`, `status_to_json(config, statuses)`, `exit_code(statuses)` | Terminal table, JSON text, exit code | CLI-1, CLI-2 |
 | `cli.py` | `evallog status` | Loads the study with `load_verified_study`, calls `status.py`, prints, exits | CLI-1, CLI-2 |
 
-Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `PairedTrial`, `extract_paired_trials`, `StepRecord`, `ComparisonTrajectory` and the six decision strings (`replay.py`); `ComparisonStatus`, `status_from_trajectory`, `format_conclusion` and `OPEN_DECISIONS` (`report/summary.py`).
+Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `extract_paired_trials` (`replay.py`); `PairedTrial`, `StepRecord`, `ComparisonTrajectory` and the six decision strings (`model.py`); `ComparisonStatus`, `status_from_trajectory`, `format_conclusion` and `OPEN_DECISIONS` (`report/summary.py`).
 
 **Inputs**
 
@@ -251,7 +251,7 @@ Reused without change: `StudyConfig` and `load_verified_study` (`study.py`); `Pa
 |---|---|
 | `steps` | One `StepRecord(pair_index, lower, upper, decision)` per pair used. `pair_index` starts at 1; `lower` and `upper` are on the difference scale (−1 to 1); `decision` is "keep going" until the last step, which holds the final decision |
 | `stopping_point` | The pair where the decision was made: the deciding pair, or `max_trials` for "inconclusive". `None` for "keep going" and "no data" |
-| `decision` | One of the six strings in `replay.py` |
+| `decision` | One of the six strings in `model.py` |
 | `pairs_used` | `stopping_point` when decided; otherwise the number of pairs given; 0 for "no data" |
 
 | Case | Output | To |
@@ -287,7 +287,7 @@ Exit code: 3 if any comparison says "baseline is better"; otherwise 4 if any com
 - `max_trials` reached without a decision: "inconclusive". It is final.
 - After a decision, later pairs are not used and do not change it.
 - More pairs than `max_trials` given: only the first `max_trials` are used.
-- `correction: fdr`: refuse with "Correction method 'fdr' is not supported yet; use 'fwer'." Any other value that is not `fwer`: refuse with "Unsupported correction method" and the value (the same messages as `replay.py`).
+- `correction: fdr`: refuse with "Correction method 'fdr' is not supported yet; use 'fwer'." Any other value that is not `fwer`: refuse with "Unsupported correction method" and the value (the messages of `validate_supported_correction` in `model.py`, which `replay.py` also uses).
 - `alpha` or `delta` not above 0 and below 1, `num_comparisons` or `max_trials` not a whole number of 1 or more, or a difference outside −1 to 1 (or NaN): refuse with a `ValueError` that names the value.
 - `decide_step` gets an interval with `lower` above `upper`, or a `lower` or `upper` that is NaN: refuse with a `ValueError` that names the values. Neither can happen when the engine works correctly, so this catches a bug upstream instead of returning a wrong decision or `None` without notice.
 - The running intersection is empty (lower above upper): `betting_cs` uses that pair's own interval for that step. Once it is empty it stays empty, so every later step uses its own interval too. At the first such pair the interval widens (the upper limit rises or the lower limit falls), and it never widens otherwise.
@@ -425,7 +425,7 @@ At least one check for each responsibility, plus two for the interfaces.
 
 - None for the current version (replaying records under alternate study settings remains deferred to the Future Version of `design/use_cases.md`; the local Streamlit dashboard is implemented as an optional extra `evallog[dashboard]` in `src/evallog/dashboard.py`).
 - *Settled during implementation:*
-  - `STA-8` contract: `evallog.stats.evaluate_sequence` returns `ComparisonTrajectory(steps: tuple[StepRecord, ...], stopping_point, decision, pairs_used)` from `evallog.replay`, while `extract_paired_trials` provides `unpaired_count` and `duplicate_count`.
+  - `STA-8` contract: `evallog.stats.evaluate_sequence` returns `ComparisonTrajectory(steps: tuple[StepRecord, ...], stopping_point, decision, pairs_used)` from `evallog.model`, while `extract_paired_trials` provides `unpaired_count` and `duplicate_count`.
   - Logger contract (`STU-7`, `STU-8`, `LOG-8`): `evallog.study.load_verified_study` verifies `study.yaml.sha256` and returns `(StudyConfig, list[Trial], Path)`.
   - `REP-3` full-data reference: evaluated sequentially via `STA-8` over all available pairs (`max_trials=max(config.max_trials, len(pairs))`).
   - Multi-comparison evidence plots (`REP-10`): `src/evallog/report/plots.py` renders a 2-column small-multiples grid (`1` column for 1 comparison) embedded inline as SVG in `report.html`.
@@ -478,12 +478,13 @@ How the components work together for Issue #10 Check Comparison Decisions:
 
 ## Preliminary plan
 
-All four components build in layers around three fixed contracts (`Trial` in `src/evallog/schema.py`, `StudyConfig` in `src/evallog/study.py`, and `ComparisonTrajectory` / `SequenceEvaluator` in `src/evallog/replay.py`):
+All four components build in layers around three fixed contracts (`Trial` in `src/evallog/schema.py`, `StudyConfig` in `src/evallog/study.py`, and `ComparisonTrajectory` / `SequenceEvaluator` in `src/evallog/model.py`):
 
 1. **Foundation (`LIBERO rollouts and logger`, Hao):** Implement `schema.py`, `study.py` (`create_study`, `create_from_file`, `load_verified_study` with `study.yaml.sha256` verification), `store.py` (`CsvTrialStore` append-only writes with `fcntl.flock`), `logger.py` (`log_trial`, `check_against_study`, `pair_warnings`), and LIBERO data-generation scripts (`scripts/`).
 2. **Ingestion (`Data import`, Suhang):** Implement `io/aliases.py`, `io/csv_import.py`, `io/roboarena.py`, `io/study_import.py` (duplicate-import tracking via `imports.txt`, `.rejected.csv` output, batch `CsvTrialStore.append_many`), and `io/paper_results.py` (`read_paper_results`, `join_with_trials`).
 3. **Sequential Statistics & Replay (`Statistics engine`, Kevin; `Report and dashboard`, Abhishek):**
-   - `replay.py` defines shared pairing (`extract_paired_trials`) and trajectory (`StepRecord`, `ComparisonTrajectory`, `SequenceEvaluator`) contracts, `original`/`random` replay (`replay_comparison`, `replay_study`), and offline `sample_data/`.
+   - `model.py` defines the types every layer shares: the six decision strings, `PairedTrial`, and the trajectory contracts (`StepRecord`, `ComparisonTrajectory`, `SequenceEvaluator`). It imports only the standard library; `replay.py` re-exports these names.
+   - `replay.py` defines shared pairing (`extract_paired_trials`), `original`/`random` replay (`replay_comparison`, `replay_study`), and offline `sample_data/`.
    - `stats/` (`cs.py`, `decision.py`, `engine.py`) implements `betting_cs` (verified against `confseq` fixtures and simulations), `decide_step`, and `evaluate_sequence`, plus `status.py` (`compute_status`, `format_status_table`, `status_to_json`, exit codes `0`/`3`/`4`).
 4. **Reporting, Plotting, Dashboard & Unified CLI (`Report and dashboard` + shared `cli.py`):**
    - `report/` (`summary.py`, `plots.py`, `export.py`) computes `ReportData`, Okabe-Ito small-multiples SVG/PNG plots, and atomic self-contained `report.html` + `summary.csv`.

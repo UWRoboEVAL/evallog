@@ -59,18 +59,18 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from evallog.replay import (
+from evallog.model import (
     DECISION_INCONCLUSIVE,
     DECISION_KEEP_GOING,
     DECISION_NO_DATA,
     ComparisonTrajectory,
     PairedTrial,
     StepRecord,
-    _validate_supported_correction,
+    is_plain_int,
+    validate_supported_correction,
 )
 from evallog.stats.cs import betting_cs
 from evallog.stats.decision import decide_step
-from evallog.study import _is_plain_int
 
 
 def evaluate_sequence(
@@ -191,16 +191,16 @@ def _check_settings(
     correction: str,
 ) -> None:
     """Raise ``ValueError`` for a setting that is out of range."""
-    _validate_supported_correction(correction)
+    validate_supported_correction(correction)
     # Written as "not (inside)" so that NaN, which fails every comparison,
     # is refused too. This checks the overall alpha, before dividing by K.
     if not 0 < alpha < 1:
         raise ValueError(f"alpha must be > 0 and < 1, not {alpha!r}.")
     if not 0 < delta < 1:
         raise ValueError(f"delta must be > 0 and < 1, not {delta!r}.")
-    if not _is_plain_int(max_trials) or max_trials < 1:
+    if not is_plain_int(max_trials) or max_trials < 1:
         raise ValueError(f"max_trials must be an integer >= 1, not {max_trials!r}.")
-    if not _is_plain_int(num_comparisons) or num_comparisons < 1:
+    if not is_plain_int(num_comparisons) or num_comparisons < 1:
         raise ValueError(
             f"num_comparisons must be an integer >= 1, not {num_comparisons!r}."
         )

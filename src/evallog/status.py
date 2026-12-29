@@ -45,12 +45,12 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
-from evallog.replay import (
+from evallog.model import (
     DECISION_BASELINE_BETTER,
     ComparisonTrajectory,
     SequenceEvaluator,
-    extract_paired_trials,
 )
+from evallog.replay import extract_paired_trials
 from evallog.report.summary import (
     OPEN_DECISIONS,
     ComparisonStatus,
